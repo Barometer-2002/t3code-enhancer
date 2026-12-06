@@ -49,7 +49,7 @@ function entryText(asar, rec) {
 
 // Resolve a patched host chunk together with every external t3e-*.js runtime asset it imports.
 function hostWithRuntime(asar, patch, label) {
-  const entry = findUniqueEntry(asar, patch.targetRegex, label || patch.id);
+  const entry = findPatchTarget(asar, patch);
   const text = entry.content.toString("utf8");
   const assets = [];
   for (const [, name] of text.matchAll(/from\s*"\.\/(t3e-[\w.-]+\.js)"/g)) {
@@ -1170,7 +1170,7 @@ function verifyExternalFloatingRuntime(asar) {
 
 function verifyFloatingPanelPortal(asar) {
   if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
-  const chunk = findUniqueEntry(asar, workspaceFloatingPanels.targetRegex, workspaceFloatingPanels.id);
+  const chunk = findPatchTarget(asar, workspaceFloatingPanels);
   const source = chunk.content.toString("utf8");
   const rolldownImport = source.match(/import\{i as e\}from"(\.\/rolldown-runtime-[\w-]+\.js)"/);
   const reactDomImport = source.match(/import\{[^}]*\br\b[^}]*\}from"(\.\/with-selector-[\w-]+\.js)"/);
@@ -1258,7 +1258,7 @@ function verifyFloatingPanelPortal(asar) {
 function verifyWorkspaceToolbar(asar) {
   if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
   const patch = workspaceFloatingPanels;
-  const source = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
+  const source = findPatchTarget(asar, patch).content.toString("utf8");
   const toolbar = source.match(/^function T3DividerSwapButton\([\s\S]+?(?=^function T3ChatColumnShell\()/m);
   const shell = source.match(/^function T3WorkspacePanelShell\(props\) \{[\s\S]+?^\}/m);
   assert(toolbar && shell, "Missing main chat toolbar or workspace shell");
@@ -1318,7 +1318,7 @@ function verifyWorkspaceToolbar(asar) {
   assert.match(source, /\.t3e-divider-swap-btn \{[\s\S]*--t3e-swap-tx: -100%;[\s\S]*left: -1px;[\s\S]*opacity: 0; pointer-events: none;/, "Divider swap button must sit on the chat side of the divider so Browser WebContentsView cannot slice it");
   assert.match(source, /\[data-t3e-swap=\\?"true\\?"\] > \[data-preview-panel-mode=\\?"inline\\?"\] > \.t3e-divider-swap-btn \{[\s\S]*--t3e-swap-tx: 100%;[\s\S]*right: -1px;/, "Swapped divider swap button must sit on the right chat side away from left Browser WebContentsView");
   assert.match(source, /\[data-preview-panel-mode=\\?"inline\\?"\] > \[role=\\?"separator\\?"\]:hover:not\(:active\) ~ \.t3e-divider-swap-btn[\s\S]*opacity: 1; pointer-events: auto;/, "Hovering vertical separator must reveal swap button");
-  const plc = findUniqueEntry(asar, patch.tabBarPatch.targetRegex, patch.tabBarPatch.id).content.toString("utf8");
+  const plc = findPatchTarget(asar, patch.tabBarPatch).content.toString("utf8");
   assert(plc.includes("children:[U,e.enhancerDividerSlot,re]"), "Panel divider must host enhancerDividerSlot");
   const pwMatch = source.match(/function oG\(e\)\{[\s\S]+?\}(?=function sG\()/);
   const ecMatch = plc.match(/function Wo\(e\)\{[\s\S]+?\}(?=function Go\()/);
@@ -1573,7 +1573,7 @@ function verifyWorkspaceToolbar(asar) {
 function verifyTabDrag(asar) {
   if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
   const patch = workspaceFloatingPanels.tabBarPatch;
-  const code = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
+  const code = findPatchTarget(asar, patch).content.toString("utf8");
   const anchor = "\nfunction tabDroppedOutside(";
   const index = code.indexOf(anchor);
   assert(index >= 0);
@@ -1620,7 +1620,7 @@ function verifyTabDrag(asar) {
 function verifyNativePreviewPosition(asar) {
   if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
   const patch = workspaceFloatingPanels;
-  const source = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
+  const source = findPatchTarget(asar, patch).content.toString("utf8");
   const nativeSurface = source.match(/function eO\(e\)\{[\s\S]+?(?=function tO\()/);
   const syncPreview = source.match(/^function t3SyncNativePreview\(container\) \{[\s\S]+?^\}/m);
   const movePreview = source.match(/^const t3PanelMovesPending = new WeakSet\(\);[\s\S]+?(?=^function t3SyncNativePreview)/m);
@@ -1698,7 +1698,7 @@ function verifyNativePreviewPosition(asar) {
 
 function verifyResponsiveBrowserLayout(asar) {
   const patch = workspaceFloatingPanels.responsivePreviewPatch;
-  const main = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
+  const main = findPatchTarget(asar, patch).content.toString("utf8");
   const storeMatch = main.match(/([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)\(\)\(e=>\(\{activityByTabId:[\s\S]+?function\s+([A-Za-z_$][\w$]*)\(e,t=!1\)\{let n=Symbol\(`browser-surface:\$\{e\}`\)[\s\S]+?\}\}\}(?=var\s+[A-Za-z_$][\w$]*=)/);
   const layoutMode = main.match(/const T3ResponsiveViewport=[^;]+;/);
   const layoutSelectorMatch = main.match(/([A-Za-z_$][\w$]*)=e=>\{let t=e\.byTabId\[([A-Za-z_$][\w$]*)\];return\{content:[^}]+\}\}/);
@@ -1774,7 +1774,7 @@ function verifyResponsiveBrowserLayout(asar) {
 }
 
 function verifyInlineEditDetail(asar) {
-  const code = findUniqueEntry(asar, inlineFileDiff.targetRegex, inlineFileDiff.id).content.toString("utf8");
+  const code = findPatchTarget(asar, inlineFileDiff).content.toString("utf8");
   const inspMatch = code.match(/([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*)\.projectedItem,\s*\3\.environmentId/);
   assert(inspMatch, "Missing timeline detail hook call");
   const detailHookName = inspMatch[2];
@@ -1784,7 +1784,8 @@ function verifyInlineEditDetail(asar) {
   assert(detailHookFn, "Missing timeline detail hook body");
   assert.match(code, /createInlineDiffRuntime\(\{\s*React:\s*[\w$]+,\s*jsx:\s*[\w$]+\.jsx,\s*jsxs:\s*[\w$]+\.jsxs,\s*resolveRelPath:\s*[\w$]+,\s*useCheckpointSummaries:/, "Missing inline diff runtime bridge");
   assert.match(code, /T3FileChangeRowLabelMemo,\{projectedItem:[\w$]+\.projectedItem,workspaceRoot:[\w$]+,cwd:[\w$]+\.markdownCwd,environmentId:[\w$]+\.activeThreadEnvironmentId,source:[\w$]+\.turnItemSource,expanded:[\w$]+\}/);
-  assert.match(code, /onInitialOutputReady\);if\([\w$]+\.type===`file_change`\)return\(0,[\w$]+\.jsx\)\(T3InlineFileDiffCardMemo/);
+  assert(/(?:onInitialOutputReady\)|[\w$]+=[\w$]+\.item);if\(([\w$]+)\.type===\x60file_change\x60\)return\(0,[\w$]+\.jsx\)\(T3InlineFileDiffCardMemo,\{item:\1,projectedItem:/.test(code),
+    "The file-change inspector must render the inline diff card");
 
   const summary = { type: "file_change", fileName: "README.md", updatedAt: "r1" };
   const projected = { sourceThreadId: "source-thread", sourceItemId: "edit-1", item: summary };
@@ -2001,7 +2002,7 @@ function verifyInlineEditDetail(asar) {
   );
 
   // Verify DiffPanel sideRevealPatch for single-file, multi-file, and blank tool-call -> turn/unstaged fallback
-  const diffPanel = findUniqueEntry(asar, inlineFileDiff.sideRevealPatch.targetRegex, inlineFileDiff.id + "-side").content.toString("utf8");
+  const diffPanel = findPatchTarget(asar, inlineFileDiff.sideRevealPatch).content.toString("utf8");
   assert.match(diffPanel, /createSideRevealHelpers\(\{\s*extractToolPatch:\s*[\w$]+,\s*parsePatch:\s*[\w$]+,\s*getFileName:\s*[\w$]+,?\s*\}\)/, "Missing side-reveal runtime bridge");
   const revealMatch = diffPanel.match(
     /\/\* T3_INLINE_FILE_DIFF_SIDE_REVEAL_V\d+ \*\/let t3RawZ=[A-Za-z_$][\w$]*,t3Fb=[\s\S]*?(let [A-Za-z_$][\w$]*=([A-Za-z_$][\w$]*)\.kind===`turn`\?\2\.turnId:t3Fb\?\.turnId\?\?null,[^;]+),[A-Za-z_$][\w$]*;[\s\S]*?(if\(([A-Za-z_$][\w$]*)\|\|t3RawZ\?\.revealRequestId\)\4=t3ResolveRevealPath\(\4,([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),!t3GitMode&&Boolean\(t3RawZ\?\.revealRequestId\)\);)[\s\S]*?(([A-Za-z_$][\w$]*)=e=>\{let t=([A-Za-z_$][\w$]*)\(e\);return!([A-Za-z_$][\w$]*)\|\|t===\4\|\|!([A-Za-z_$][\w$]*)\(t\)\})[\s\S]*?(([A-Za-z_$][\w$]*)\.current!==e&&([A-Za-z_$][\w$]*)\(\4\)&&\(\14\.current=e\))/
@@ -2010,6 +2011,8 @@ function verifyInlineEditDetail(asar) {
   const [, selDecl, bVar, revealStmt, vrVar, filesVar, rowsVar, rootVar, filterAssign, filterVar, getFileNameVar, hideFlagVar, isTestVar, scrollStmt, lastRevealRefVar, revealFnVar] = revealMatch;
   const yrVar = selDecl.match(/,([A-Za-z_$][\w$]*)=t3RawZ\?\.revealRequestId\?\?/)?.[1];
   assert(yrVar, "Missing revealRequestId variable in DiffPanel selection");
+  const selection = selDecl.match(/^.+?\.revealRequestId:0\)/)?.[0];
+  assert(selection, "Missing end of the DiffPanel reveal selection");
   const fallbackFns = loadRuntimeModule("inline-diff-ui").exports.createSideRevealHelpers({
     extractToolPatch: (cn) => ({ patch: cn.diffStr, truncated: Boolean(cn.truncated) }),
     parsePatch: (patch) => {
@@ -2058,7 +2061,7 @@ function verifyInlineEditDetail(asar) {
       const ${rootVar} = "C:/repo";
       const ${filesVar} = ${rowsVar}.map(({ fileDiff }) => fileDiff);
       const t3Fb = null;
-      ${selDecl};
+      ${selection};
       ${revealStmt}
       let ${filterAssign};
       const e = JSON.stringify([__scopeK, ${vrVar}, ${yrVar}]);
@@ -2112,7 +2115,7 @@ function verifyInlineEditDetail(asar) {
   assert.deepEqual(uncollapsed, ["k2", "k1"]);
 
   // Verify background review.* RPCs (review.getDiffPreview etc.) do not trigger the 15s slow-request warning toast
-  const rtCode = findPatchTarget(asar, inlineFileDiff.quietReviewToastPatch, ALL_PATCHES).content.toString("utf8");
+  const rtCode = findPatchTarget(asar, inlineFileDiff.quietReviewToastPatch).content.toString("utf8");
   const filterMatch = rtCode.match(/function\s+([A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*)\)\{\/\* T3_QUIET_REVIEW_SLOW_TOAST_V1 \*\/[^}]+&&!([A-Za-z_$][\w$]*)\.has\(\2\)\}/);
   assert(filterMatch, "Missing quietReviewToastPatch filter in runtime bundle");
   const [, quietFnName, , quietSetName] = filterMatch;
@@ -2129,7 +2132,7 @@ function verifyInlineEditDetail(asar) {
 function verifyLauncherAddress(asar) {
   if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
   const patch = workspaceFloatingPanels;
-  const chat = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
+  const chat = findPatchTarget(asar, patch).content.toString("utf8");
   const openAddress = chat.match(/^function T3NavigateBrowser\([\s\S]+?^\}/m);
   const previewImport = chat.match(/o as T3ResolveBrowserAddress,s as T3BrowserSearchTemplate\}from"\.\/([^"]+)"/);
   assert(openAddress && previewImport, "The launcher must reuse the browser address bar resolver");
@@ -2168,7 +2171,7 @@ function findNodes(node, pred, out = []) {
 }
 
 function verifyUsageRingsUX(asar) {
-  const chat = findUniqueEntry(asar, usageRings.targetRegex, usageRings.id).content.toString("utf8");
+  const chat = findPatchTarget(asar, usageRings).content.toString("utf8");
   assert.match(chat, /T3ComposerCtxProvider,\{canAttach:[\w$]+,/);
   assert.match(chat, /T3ComposerQuotaRingMemo,\{providerInstanceId:[\w$]+,activeModel:[\w$]+\}/);
   assert.match(chat, /T3RingsCtxProvider,\{threadRef:[\w$]+,providerInstanceId:[\w$]+,/);
@@ -2183,7 +2186,7 @@ function verifyUsageRingsUX(asar) {
   // silently turns into `undefined` (or a wrong host export) only inside the user's app.
   const bridgeMatch = chat.match(/\} = createUsageRingsRuntime\(\{([\s\S]*?)\n\}\);/);
   assert(bridgeMatch, "Missing usage-rings runtime bridge in patched ThreadRouteView bundle");
-  const bridgeBindings = Object.fromEntries([...bridgeMatch[1].matchAll(/^\s*([\w$]+):\s*([\w$.]+),?$/gm)].map((m) => [m[1], m[2]]));
+  const bridgeBindings = Object.fromEntries([...bridgeMatch[1].matchAll(/^\s*([\w$]+):\s*(.+),$/gm)].map((m) => [m[1], m[2]]));
   const hostDestructure = runtimeSource.match(/export function createUsageRingsRuntime\(host\) \{\s*const \{([\s\S]*?)\} = host;/);
   assert(hostDestructure, "Could not read the usage-rings host contract");
   const hostKeys = hostDestructure[1].split(",").map((s) => s.trim()).filter((s) => s && !s.includes("="));
@@ -2225,10 +2228,21 @@ function verifyUsageRingsUX(asar) {
     const exp = parseExports(chunkText).find((e) => e.exported === spec.imported);
     return exp ? getTopLevelDeclSource(chunkText, exp.local) : "";
   };
-  const i18nDecl = resolveUtilsDecl(bridgeBindings.useI18n, "useI18n");
-  assert(i18nDecl.includes("$_source"), "useI18n must resolve to the M(...) message decoder containing $_source");
-  const fmtMsgDecl = resolveUtilsDecl(bridgeBindings.useFormatMessage, "useFormatMessage");
-  assert(fmtMsgDecl.includes("ICU") && !fmtMsgDecl.includes("$_source"), "useFormatMessage must resolve to the plain ICU formatter");
+  if (chat.includes("$_tree:")) {
+    const translator = bridgeBindings.useI18n.match(/const translate = ([\w$]+)\(\)/)?.[1];
+    assert(translator && resolveUtilsDecl(translator, "useI18n").includes("getLocale:"), "Compiled messages must use the native translator");
+    const formatted = (binding, text, values) => runInNewContext(binding, {
+      [translator]: () => (message, params) => JSON.stringify({ message, params }),
+    })()(text, values);
+    assert.equal(formatted(bridgeBindings.useI18n, "On pace"), JSON.stringify({ message: { $_tree: "On pace" } }));
+    assert.equal(formatted(bridgeBindings.useFormatMessage, "Resets in {duration}", { duration: "5m" }),
+      JSON.stringify({ message: { $_tree: ["Resets in ", ["duration"], ""] }, params: { duration: "5m" } }));
+  } else {
+    const i18nDecl = resolveUtilsDecl(bridgeBindings.useI18n, "useI18n");
+    assert(i18nDecl.includes("$_source"), "useI18n must resolve to the M(...) message decoder containing $_source");
+    const fmtMsgDecl = resolveUtilsDecl(bridgeBindings.useFormatMessage, "useFormatMessage");
+    assert(fmtMsgDecl.includes("ICU") && !fmtMsgDecl.includes("$_source"), "useFormatMessage must resolve to the plain ICU formatter");
+  }
   // Regression #9: useStore must match the exact host hook reading canAttachEnvSelector (e.g. Effect-Atom useAtomValue),
   // never Zustand's 2-argument useStore(storeApi, selector) which crashes with "e.getState is not a function" on '+' click.
   const hostCanAttachCall = chat.match(
@@ -3801,7 +3815,7 @@ function verifyLinuxSupport(patchedAsarPath) {
 
 function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   // 1) Verify no-telemetry across all 4 targets
-  const rl = findUniqueEntry(verifiedAsar, noTelemetry.targetRegex, noTelemetry.id).content.toString("utf8");
+  const rl = findPatchTarget(verifiedAsar, noTelemetry).content.toString("utf8");
   assert(rl.includes(noTelemetry.marker), "Missing T3_NO_TELEMETRY_V1 marker in runtimeLayer");
   assert(!rl.includes('enabled: Boolean$1("T3CODE_TELEMETRY_ENABLED").pipe(option)'));
   assert(rl.includes('enabled: Boolean$1("T3CODE_TELEMETRY_ENABLED").pipe(withDefault(false))'));
@@ -3850,18 +3864,19 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   assert.equal(svc.recordOwners([], "server")._tag, "Void");
 
   // Relay tracing disabled
-  const mer = findUniqueEntry(verifiedAsar, noTelemetry.relayPatch.targetRegex, noTelemetry.relayPatch.id).content.toString("utf8");
+  const mer = findPatchTarget(verifiedAsar, noTelemetry.relayPatch).content.toString("utf8");
   assert(mer.includes("/* T3_NO_TELEMETRY_RELAY_V1 */\nconst isRelayTracingEnabled = () => false;"));
 
   // Client Axiom exporter disabled
-  const utils = findPatchTarget(verifiedAsar, noTelemetry.clientPatch, ALL_PATCHES).content.toString("utf8");
+  const utils = findPatchTarget(verifiedAsar, noTelemetry.clientPatch).content.toString("utf8");
   assert.match(utils, /function\s+[\w$]+\(\)\{\/\* T3_NO_TELEMETRY_CLIENT_V1 \*\/return\s+[\w$]+\([\w$]+,[\w$]+\(\)\)\}/);
   assert(!utils.includes("headers:{Authorization:`Bearer ${e.tracesToken}`"), "Axiom OTLP exporter body must be stripped");
 
   // Settings UI privacy description updated
-  const sp = findUniqueEntry(verifiedAsar, noTelemetry.uiPatch.targetRegex, noTelemetry.uiPatch.id).content.toString("utf8");
+  const sp = findPatchTarget(verifiedAsar, noTelemetry.uiPatch).content.toString("utf8");
   assert(sp.includes(noTelemetry.uiPatch.marker));
   assert(!sp.includes("including the anonymous usage data T3 Code collects"));
+  assert(!sp.includes("including the pseudonymous product usage data T3 Code collects"));
 
   // 2) Verify packs & presets resolution
   assert.equal(PACKS.length, 5);
@@ -3903,8 +3918,9 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   assert.throws(() => resolveInstallPlan(ALL_PATCHES, { packs: ["theme"], flags: new Set(["--theme-only"]) }), /--theme-only/);
 
   // Verify new-chat-layout preserves trailing permissions when usage-rings is NOT applied
-  const baselineChat = findUniqueEntry(baselineAsar, newChatLayout.targetRegex, "chat-base").content.toString("utf8");
-  const layoutWithoutComposer = newChatLayout.apply(baselineChat);
+  const chatEntry = findPatchTarget(baselineAsar, newChatLayout);
+  const baselineChat = chatEntry.content.toString("utf8");
+  const layoutWithoutComposer = newChatLayout.apply(baselineChat, createPatchContext(baselineAsar, chatEntry, baselineChat));
   assert.match(layoutWithoutComposer, /trailing:\(0,[\w$]+\.jsx\)\([\w$]+,\{environmentId:/, "new-chat-layout must preserve trailing permissions when usage-rings is omitted");
 
   // Verify new-chat-layout binds the Combobox trigger (not an outer TooltipTrigger wrapper) to data-draft-project-trigger
@@ -3913,16 +3929,17 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   const traySrc = layoutWithoutComposer.slice(trayStart);
   const trayTriggers = [...traySrc.matchAll(/\(0,\s*[A-Za-z_$][\w$]*\.jsxs?\)\(([A-Za-z_$][\w$]*),\s*\{\s*render:\s*\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\("button",\s*\{[^}]+\}\),\s*"data-draft-project-trigger":\s*""/g)].map((m) => m[1]);
   assert.equal(trayTriggers.length, 2, "T3NewChatTray must render both selected and empty project triggers");
-  const comboboxImportLine = baselineChat.match(/import\{([^}]+)\}from"\.\/combobox-[^"]+"/)?.[1] || "";
+  const imports = parseImports(baselineChat);
+  const nativeTrigger = baselineChat.match(/\(0,[\w$]+\.jsx\)\(([\w$]+),\{render:\(0,[\w$]+\.jsx\)\([\w$]+,\{[^{}]+\}\),"data-draft-project-trigger":/)?.[1];
+  assert(nativeTrigger, "Missing native project trigger binding");
   for (const trig of trayTriggers) {
-    assert(
-      new RegExp(`\\bas\\s+${trig.replaceAll("$", "\\$")}\\b`).test(comboboxImportLine),
-      `T3NewChatTray project trigger (${trig}) must come from the combobox chunk, not a TooltipTrigger wrapper`
-    );
+    assert(imports.some(record => record.specifiers.some(spec => spec.local === trig)),
+      "The project trigger must resolve to an existing host import");
+    assert.equal(trig, nativeTrigger, "The tray must reuse the native project trigger");
   }
 
   // Verify sidebar-new-chat guards null/negative activeSearchResultIndex
-  const mainJs = findUniqueEntry(verifiedAsar, sidebarNewChat.targetRegex, sidebarNewChat.id).content.toString("utf8");
+  const mainJs = findPatchTarget(verifiedAsar, sidebarNewChat).content.toString("utf8");
   assert(mainJs.includes('typeof g === "number" && g >= 0 && g < h'));
 
   // Verify workspace-floating-panels Alt+S uses ev.code === "KeyS" (macOS Option+S compatibility)
@@ -3974,13 +3991,12 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
 
 function verifySameFileFolding(asar) {
   // 1) Patched session-logic path extractor & deduplicating counter (cross-version variable resolution)
-  const slCode = findPatchTarget(asar, timelineCollapse.summaryPatch, ALL_PATCHES).content.toString("utf8");
+  const slCode = findPatchTarget(asar, timelineCollapse.summaryPatch).content.toString("utf8");
   const keysM = slCode.match(/var\s+([A-Za-z_$][\w$]*)=\[`path`,`Path`,[^\]]+\];/);
   assert(keysM, "Missing patched session-logic path keys array");
   const extractM = slCode.match(/function\s+([A-Za-z_$][\w$]*)\(e,t,n,r\)\{if\(r>4\|\|[^)]+\)return;[\s\S]+?\}\s*function\s+([A-Za-z_$][\w$]*)\(e\)\{let\s+t=\[\];return\s+\1\(e,t,new Set,0\),t\}/);
   assert(extractM, "Missing patched session-logic path extractor");
-  const [, walkFn, extractFn] = extractM;
-  const helperRefs = [...extractM[0].matchAll(/\b([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]);
+  const extractFn = extractM[2];
   const counterM = slCode.match(/function\s+([A-Za-z_$][\w$]*)\(e,t\)\{\/\* T3_TIMELINE_SUMMARY_V\d+ \*\/[\s\S]+?return paths\.size \+ unknown;\s*\}/);
   assert(counterM, "Missing patched session-logic deduplicating counter");
   const counterFn = counterM[1];
@@ -3989,12 +4005,14 @@ function verifySameFileFolding(asar) {
   assert(toolInputFn && readDetailFn, "Missing helper references inside patched summary counter");
   const objCheckFn = extractM[0].match(/let\s+[A-Za-z_$][\w$]*=([A-Za-z_$][\w$]*)\(e\);/)?.[1];
   const strCheckFn = extractM[0].match(/let\s+[A-Za-z_$][\w$]*=([A-Za-z_$][\w$]*)\([A-Za-z_$][\w$]*\[[A-Za-z_$][\w$]*\]\)/)?.[1];
-  assert(objCheckFn && strCheckFn, "Missing type-check helpers in session-logic path walker");
+  assert(objCheckFn, "Missing object check in session-logic path walker");
+  assert(strCheckFn || /typeof ([\w$]+)==\x60string\x60&&\1\.trim\(\)/.test(extractM[0]),
+    "The session-logic path walker must check strings before collecting paths");
   const slCtx = runInNewContext(
     keysM[0] + "\n" + extractM[0] + "\n" + counterM[0] + `\n({ extract: ${extractFn}, count: ${counterFn} })`,
     {
       [objCheckFn]: (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null),
-      [strCheckFn]: (v) => (typeof v === "string" && v.trim() ? v.trim() : null),
+      ...(strCheckFn ? { [strCheckFn]: (v) => (typeof v === "string" && v.trim() ? v.trim() : null) } : {}),
       [toolInputFn]: (x) => x.toolData?.input ?? x.structuredPayload?.input,
       [readDetailFn]: (x) => x.detail ?? null,
     }
@@ -4167,7 +4185,7 @@ function verifySameFileFolding(asar) {
 }
 
 function verifyDesktopTray(desktopAsar) {
-  const mainCode = findUniqueEntry(desktopAsar, desktopTray.targetRegex, desktopTray.id).content.toString("utf8");
+  const mainCode = findPatchTarget(desktopAsar, desktopTray).content.toString("utf8");
   assert(mainCode.includes(desktopTray.marker), "Missing desktop-tray marker in main.cjs");
   assert(mainCode.includes("if (t3ShouldHideToTrayOnClose(window))"), "DesktopWindow close handler must support hide-to-tray");
   assert(mainCode.includes("t3EnsureTray();"), "DesktopApplicationMenu must initialize system tray after ready");
@@ -4207,6 +4225,7 @@ function verifyDesktopTray(desktopAsar) {
 
     const sandbox = {
       activeLocale: "zh",
+      getWritableConditionStore: () => ({ getLocale: () => sandbox.activeLocale }),
       __dirname: tmpDir,
       process: { platform: "win32" },
       node_fs: fs,
@@ -4549,7 +4568,7 @@ function verifyFilesChangesExplorer(asar) {
 
 function verifyNoTelemetryDesktop(desktopAsar) {
   const patch = noTelemetry.desktopPatch;
-  const main = findUniqueEntry(desktopAsar, patch.targetRegex, patch.id).content.toString("utf8");
+  const main = findPatchTarget(desktopAsar, patch).content.toString("utf8");
   const start = main.indexOf(`/* ${patch.marker} */`);
   assert(start >= 0, "Missing no-telemetry-desktop marker in main.cjs");
   assert(main.indexOf(`/* ${desktopTray.marker} */`) > start, "no-telemetry-desktop must coexist with desktop-tray in the same main.cjs");
@@ -4926,7 +4945,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert(/\/ThreadRouteView-[\w-]+\.js$/.test(byId.get("usage-rings").key));
 
     // Sibling helper inserted between AnalyticsService make$... declaration and effect(AnalyticsService, ...) must survive no-telemetry patching
-    const rtEntry = findUniqueEntry(serverBaseline.asar, noTelemetry.targetRegex, "no-telemetry-sibling-test");
+    const rtEntry = findPatchTarget(serverBaseline.asar, noTelemetry);
     const rtOrig = rtEntry.content.toString("utf8");
     const rtEffectMatch = rtOrig.match(/const\s+[A-Za-z_$][\w$]*\s*=\s*effect\(\s*AnalyticsService\s*,\s*[A-Za-z_$][\w$]*\s*\);/);
     assert(rtEffectMatch);
@@ -5028,14 +5047,17 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert.equal(brokenUsageMod.outdated, true, "Tampered runtime asset must flag usage-rings as needing upgrade/repair");
 
     // Unresolvable dependency in ThreadRouteView must fail explicitly instead of silently emitting broken bridge bindings
-    const trEntry = findUniqueEntry(serverBaseline.asar, usageRings.targetRegex, "usage-rings-neg");
+    const trEntry = findPatchTarget(serverBaseline.asar, usageRings);
     const trText = trEntry.content.toString("utf8");
-    const brokenImportSrc = trText.replace(/import\{([^}]+)\}from"\.\/(popover-[\w.-]+\.js)"/, 'import{}from"./$2"');
-    assert.notEqual(brokenImportSrc, trText, "Expected popover import in ThreadRouteView for negative test");
+    const compiledMessages = trText.includes("$_tree:");
+    const brokenImportSrc = compiledMessages
+      ? trText.replaceAll("openOnHover:", "unusedHoverProp:")
+      : trText.replace(/import\{([^}]+)\}from"\.\/(popover-[\w.-]+\.js)"/, 'import{}from"./$2"');
+    assert.notEqual(brokenImportSrc, trText, "Expected native popover anchor in ThreadRouteView");
     assert.throws(
       () => usageRings.apply(brokenImportSrc, createPatchContext(serverBaseline.asar, trEntry, brokenImportSrc)),
-      /Could not resolve Popover \(t\) from popover/,
-      "Broken fixed export alias must throw explicit diagnostic error"
+      compiledMessages ? /Could not resolve Popover in ThreadRouteView/ : /Could not resolve Popover \(t\) from popover/,
+      "Broken popover anchor must throw an explicit diagnostic error"
     );
     const telemetryChunk = findUniqueEntry(patchedServer.asar, /\/runtimeLayer-MUT99999\.mjs$/, "mutated runtimeLayer").content.toString("utf8");
     assert(telemetryChunk.includes("const make$999 = gen$1(function* () {\n\t/* T3_NO_TELEMETRY_V1 */"), "Renamed AnalyticsService make$999 must be stubbed");
@@ -5188,7 +5210,7 @@ try {
   const report = buildPatchedArchive(baseline.asar, baselineApplicable, tmpOut);
   const verified = readAsar(tmpOut);
   for (const p of baselineApplicable) {
-    const entry = findUniqueEntry(verified, p.targetRegex, p.id);
+    const entry = findPatchTarget(verified, p);
     const entryStr = entry.content.toString("utf8");
     assert(entryStr.includes(p.marker), `Marker missing for ${p.id}`);
     assert(!/\(0,\s*undefined\.|\bundefined\.(?:jsx|jsxs|Fragment)\b/.test(entryStr), `Accidental undefined JSX interpolation detected in ${p.id}`);
@@ -5200,7 +5222,7 @@ try {
     report.push(...desktopReport);
     verifiedDesktop = readAsar(tmpDesktopOut);
     for (const p of desktopPatches) {
-      assert(findUniqueEntry(verifiedDesktop, p.targetRegex, p.id).content.toString("utf8").includes(p.marker), `Marker missing for ${p.id}`);
+      assert(findPatchTarget(verifiedDesktop, p).content.toString("utf8").includes(p.marker), `Marker missing for ${p.id}`);
     }
   }
   // External ESM runtime assets: content-hashed t3e-*.js files shipped inside the patched ASAR and imported by host chunks.
