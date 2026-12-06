@@ -8,7 +8,7 @@ const { runInNewContext, createContext, runInContext } = require("node:vm");
 
 const { readAsar, readEntryBuffer, findUniqueEntry, getAsarAppVersion, writePatchedAsar, validateScriptSyntax, digest } = require("../lib/asar.cjs");
 const { verifyInjectedScope, findPatchTarget, createPatchContext, resolveRelativeKey } = require("../lib/resolver.cjs");
-const { collectTopLevelBindings, findUndeclaredIdentifiers, tokenize, parseImports } = require("../lib/js-ast.cjs");
+const { collectTopLevelBindings, findUndeclaredIdentifiers, findEnclosingFunction, tokenize, parseImports } = require("../lib/js-ast.cjs");
 const { ALL_PATCHES, selectPatches, applicablePatchesForArchive, inspectArchive, summarizeModuleStates, resolvePristineBaseline, buildPatchedArchive, getLinuxAsarCandidates, getAsarPaths, getArchiveTargetPaths, isLinuxAppRunning, parseCliArgs, buildDelegatedArgs, isThemeOnlySelection, shouldDelegateToLinux, shouldDelegateToMacos, isMacosBundleAsarPath, resolveCanonicalPath, assertSafeAsarTargets, runAsarTransaction, matchesSelectedPatches, getArchiveCompatibilityTier, cmdInstall, cmdRepair, cmdUninstall } = require("../cli.cjs");
 const { PACKS, PRESETS, resolveInstallPlan, parsePlatformArgs } = require("../lib/packs.cjs");
 const { withInstallDirectoryLock } = require("../lib/install-state.cjs");
@@ -1166,6 +1166,76 @@ function verifyExternalFloatingRuntime(asar) {
   assert.equal(swapCalls, 1);
   assert.equal(toolbarRuntime.T3PanelToolbar({ fullscreen: true, sheet: false, maximize: "MAX", toggle: "TOG" }).props.children[1].props.children[0], null);
   assert.equal(toolbarRuntime.T3PanelToolbar({ fullscreen: false, sheet: true, maximize: "MAX", toggle: "TOG" }).props.children[1].props.children[0], null);
+
+  // Regression: T3WorkspacePanelShell must forward v0.1.14 multi-select / drag props (ref, selectionScope,
+  // onMoveSurfaces, onCloseSelectedSurfaces) only when provided, and preserve extra onActivate args (extendSelection).
+  const shellCalls = { activate: [], moveMany: [], closeMany: [], raise: [], show: 0 };
+  const shellRef = { current: null };
+  const shellCtx = {
+    swapped: false,
+    dockedSurfaces: [{ id: "s1", kind: "browser" }, { id: "s2", kind: "diff" }],
+    dockedActiveSurface: { id: "s1", kind: "browser" },
+    chatSelected: false,
+    showWorkspace: () => { shellCalls.show += 1; },
+    raise: (id) => { shellCalls.raise.push(id); },
+    toggleFloat: () => {},
+    windowsById: new Map(),
+    labels: { dock: "Dock", float: "Float" },
+  };
+  const shellRuntime = ui.createFloatingPanelsRuntime({
+    React: {
+      Fragment: Symbol("Fragment"),
+      memo: (fn) => fn,
+      createContext: (def) => ({ _def: def, Provider: "Provider" }),
+      useContext: () => shellCtx,
+      useRef: (init) => ({ current: init }),
+      useState: (init) => [typeof init === "function" ? init() : init, () => {}],
+      useEffect() {},
+      useLayoutEffect() {},
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
+    },
+    jsx: (type, props) => ({ type, props: props || {} }),
+    jsxs: (type, props) => ({ type, props: props || {} }),
+    PanelShell: "MockPanelShell",
+    useStableCallback: (fn) => fn,
+    useI18n: () => (s) => s,
+    rightPanelStore: { getState: () => ({}), subscribe: () => () => {} },
+    getPanelState: () => ({ open: true, surfaces: [], activeSurfaceId: null }),
+  });
+  const v14ShellEl = shellRuntime.T3WorkspacePanelShell({
+    ref: shellRef,
+    sheet: false,
+    selectionScope: "env:thread-1",
+    onActivate: (surface, extend) => shellCalls.activate.push([surface.id, extend]),
+    onMoveSurfaces: (ids, target) => shellCalls.moveMany.push([ids, target]),
+    onCloseSelectedSurfaces: (ids) => shellCalls.closeMany.push(ids),
+  });
+  assert.equal(v14ShellEl.props.ref, shellRef, "T3WorkspacePanelShell must forward ref (rightPanelTabsRef)");
+  assert.equal(v14ShellEl.props.selectionScope, "env:thread-1", "T3WorkspacePanelShell must forward selectionScope");
+  assert.equal(typeof v14ShellEl.props.onMoveSurfaces, "function", "T3WorkspacePanelShell must forward onMoveSurfaces so tab dragging stays enabled");
+  assert.equal(typeof v14ShellEl.props.onCloseSelectedSurfaces, "function", "T3WorkspacePanelShell must forward onCloseSelectedSurfaces");
+  assert.equal(v14ShellEl.props.onMoveSurface, undefined, "Absent legacy onMoveSurface must remain undefined");
+  v14ShellEl.props.onMoveSurfaces(["s1", "s2"], "s2");
+  v14ShellEl.props.onCloseSelectedSurfaces(["s1"]);
+  v14ShellEl.props.onActivate({ id: "s2" }, true);
+  assert.deepEqual(shellCalls.moveMany, [[["s1", "s2"], "s2"]]);
+  assert.deepEqual(shellCalls.closeMany, [["s1"]]);
+  assert.deepEqual(shellCalls.activate, [["s2", true]]);
+  const readOnlyShellEl = shellRuntime.T3WorkspacePanelShell({ sheet: false, onActivate: () => {} });
+  assert.equal(readOnlyShellEl.props.onMoveSurfaces, undefined, "Absent onMoveSurfaces must not synthesize a truthy callback");
+  assert.equal(readOnlyShellEl.props.onCloseSelectedSurfaces, undefined, "Absent onCloseSelectedSurfaces must not synthesize a truthy callback");
+  assert.equal("ref" in readOnlyShellEl.props, false, "Absent ref must be omitted");
+  assert.equal("selectionScope" in readOnlyShellEl.props, false, "Absent selectionScope must be omitted");
+  assert.match(tabHost.text, /onActivate:\(surface,\.\.\.t3Rest\)=>\{[^}]*\(surface,\.\.\.t3Rest\)\}/,
+    "Tab strip onActivate wrapper must preserve extra arguments such as extendSelection");
+  if (host.text.includes("browserAutoShowFloatingPreview")) {
+    assert.match(
+      host.text,
+      /let [\w$]+=[\w$]+\([\w$]+\);[\w$]+\?\.kind===`device`&&[\w$]+\([\w$]+,[\w$]+,\{autoShowFloatingPreview:/,
+      "Closing the right panel in v0.1.14+ must suppress auto mini-player for browser previews while keeping device previews"
+    );
+  }
 }
 
 function verifyFloatingPanelPortal(asar) {
@@ -2186,7 +2256,7 @@ function verifyUsageRingsUX(asar) {
   // silently turns into `undefined` (or a wrong host export) only inside the user's app.
   const bridgeMatch = chat.match(/\} = createUsageRingsRuntime\(\{([\s\S]*?)\n\}\);/);
   assert(bridgeMatch, "Missing usage-rings runtime bridge in patched ThreadRouteView bundle");
-  const bridgeBindings = Object.fromEntries([...bridgeMatch[1].matchAll(/^\s*([\w$]+):\s*(.+),$/gm)].map((m) => [m[1], m[2]]));
+  const bridgeBindings = Object.fromEntries([...bridgeMatch[1].matchAll(/^\s*([\w$]+):\s*(.+?),?$/gm)].map((m) => [m[1], m[2]]));
   const hostDestructure = runtimeSource.match(/export function createUsageRingsRuntime\(host\) \{\s*const \{([\s\S]*?)\} = host;/);
   assert(hostDestructure, "Could not read the usage-rings host contract");
   const hostKeys = hostDestructure[1].split(",").map((s) => s.trim()).filter((s) => s && !s.includes("="));
@@ -2229,14 +2299,45 @@ function verifyUsageRingsUX(asar) {
     return exp ? getTopLevelDeclSource(chunkText, exp.local) : "";
   };
   if (chat.includes("$_tree:")) {
-    const translator = bridgeBindings.useI18n.match(/const translate = ([\w$]+)\(\)/)?.[1];
-    assert(translator && resolveUtilsDecl(translator, "useI18n").includes("getLocale:"), "Compiled messages must use the native translator");
-    const formatted = (binding, text, values) => runInNewContext(binding, {
-      [translator]: () => (message, params) => JSON.stringify({ message, params }),
-    })()(text, values);
-    assert.equal(formatted(bridgeBindings.useI18n, "On pace"), JSON.stringify({ message: { $_tree: "On pace" } }));
-    assert.equal(formatted(bridgeBindings.useFormatMessage, "Resets in {duration}", { duration: "5m" }),
-      JSON.stringify({ message: { $_tree: ["Resets in ", ["duration"], ""] }, params: { duration: "5m" } }));
+    assert.match(bridgeBindings.useI18n, /^[A-Za-z_$][\w$]*$/, "useI18n must bind directly to the native useMessages hook, not a useGT wrapper");
+    const gtHook = bridgeBindings.useFormatMessage.match(/const translate = ([\w$]+)\(\)/)?.[1];
+    assert(gtHook, "useFormatMessage must wrap the native useGT hook");
+    assert.notEqual(bridgeBindings.useI18n, gtHook, "useI18n (useMessages) and useFormatMessage (useGT) must bind to distinct gt-react hooks");
+    assert(resolveUtilsDecl(bridgeBindings.useI18n, "useI18n").includes("getLocale:"), "useI18n must resolve to a native gt-react hook");
+    assert(resolveUtilsDecl(gtHook, "useFormatMessage").includes("getLocale:"), "useFormatMessage must resolve to a native gt-react hook");
+    const paceUse = chat.match(new RegExp(`([A-Za-z_$][\\w$]*)\\(${bridgeBindings.paceLabels.replaceAll("$", "\\$")}\\[[A-Za-z_$][\\w$]*\\]\\)`));
+    assert(paceUse, "Expected native paceLabels translation call in ThreadRouteView");
+    const paceFn = findEnclosingFunction(chat, paceUse.index);
+    const nativeUseMessages = paceFn?.source.match(new RegExp(`(?:,|let\\s)${paceUse[1].replaceAll("$", "\\$")}=([A-Za-z_$][\\w$]*)\\(\\)`))?.[1];
+    assert.equal(bridgeBindings.useI18n, nativeUseMessages, "useI18n must match the exact useMessages hook passed to paceLabels/formatDuration");
+    const formatCall = (text, values) => JSON.parse(JSON.stringify(runInNewContext(bridgeBindings.useFormatMessage, {
+      [gtHook]: () => (message, params) => ({ message, params }),
+    })()(text, values)));
+    const zhRec = asar.entries.find((e) => /\/zh-[\w-]+\.js$/.test(e.key));
+    const zhCatalog = zhRec ? entryText(asar, zhRec) : null;
+    for (const [text, values] of [
+      ["Usage limits"],
+      ["Context window"],
+      ["Unavailable"],
+      ["Open usage"],
+      ["Limits", { $context: "usage limits row label" }],
+      ["Context", { $context: "context window row label" }],
+      ["Resets in {duration} · {time}", { duration: "5m", time: "12:00" }],
+      ["{label}: {left}% left", { label: "5h", left: 80 }],
+      ["{timeLeft}% of the window left", { timeLeft: 40 }],
+    ]) {
+      const res = formatCall(text, values);
+      assert.match(res.message.$_hash || "", /^[0-9a-f]{16}$/, `Compiled usage-rings message "${text}" must preserve its host $_hash`);
+      if (zhCatalog) assert(zhCatalog.includes(res.message.$_hash), `Compiled usage-rings $_hash ${res.message.$_hash} for "${text}" must exist in zh catalog`);
+    }
+    assert.deepEqual(formatCall("Resets in {duration}", { duration: "5m" }), {
+      message: { $_tree: ["Resets in ", ["duration"]] },
+      params: { duration: "5m" },
+    });
+    assert.deepEqual(formatCall("Plain fallback", null), {
+      message: { $_tree: "Plain fallback" },
+      params: {},
+    });
   } else {
     const i18nDecl = resolveUtilsDecl(bridgeBindings.useI18n, "useI18n");
     assert(i18nDecl.includes("$_source"), "useI18n must resolve to the M(...) message decoder containing $_source");
@@ -3937,6 +4038,15 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
       "The project trigger must resolve to an existing host import");
     assert.equal(trig, nativeTrigger, "The tray must reuse the native project trigger");
   }
+  if (baselineChat.includes("$_tree:")) {
+    const zhRec = verifiedAsar.entries.find((e) => /\/zh-[\w-]+\.js$/.test(e.key));
+    const zhCatalog = zhRec ? entryText(verifiedAsar, zhRec) : null;
+    for (const label of ["What should we work on?", "Add project", "Auto balance", "Search projects", "Search projects...", "No matching projects."]) {
+      const m = layoutWithoutComposer.match(new RegExp(`\\{"\\$_hash":"([0-9a-f]{16})","\\$_tree":${JSON.stringify(label).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\}`));
+      assert(m, `new-chat-layout compiled message "${label}" must preserve host $_hash`);
+      if (zhCatalog) assert(zhCatalog.includes(m[1]), `new-chat-layout $_hash ${m[1]} for "${label}" must exist in zh catalog`);
+    }
+  }
 
   // Verify sidebar-new-chat guards null/negative activeSearchResultIndex
   const mainJs = findPatchTarget(verifiedAsar, sidebarNewChat).content.toString("utf8");
@@ -5059,6 +5169,75 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
       compiledMessages ? /Could not resolve Popover in ThreadRouteView/ : /Could not resolve Popover \(t\) from popover/,
       "Broken popover anchor must throw an explicit diagnostic error"
     );
+    if (compiledMessages) {
+      // Dependency chunk rename stress test: Rolldown shared chunk names (issuePresentation, button, rotate-ccw, etc.) must not be hard-filtered.
+      const volatilePrefixes = ["issuePresentation-", "button-", "rotate-ccw-", "useSettings-", "UsageAccessDialog-", "queries-"];
+      const renamedMap = new Map();
+      let renameSeq = 0;
+      const clonedEntries = serverBaseline.asar.entries.map((entry) => {
+        const base = path.posix.basename(entry.key);
+        if (entry.key.startsWith("apps/server/dist/client/assets/") && volatilePrefixes.some((prefix) => base.startsWith(prefix))) {
+          const nextBase = `sharedChunk${renameSeq++}-MUT99999.js`;
+          renamedMap.set(`./${base}`, `./${nextBase}`);
+          return { ...entry, key: `apps/server/dist/client/assets/${nextBase}` };
+        }
+        return entry;
+      });
+      assert(renamedMap.size >= 3, "Expected volatile Rolldown shared chunks to rename in compiled-message archive");
+      const rewriteSpecifiers = (code) => {
+        let out = code;
+        for (const [oldSpec, newSpec] of renamedMap) {
+          out = out.replaceAll(`"${oldSpec}"`, `"${newSpec}"`);
+        }
+        return out;
+      };
+      const renamedAsar = {
+        ...serverBaseline.asar,
+        entries: clonedEntries,
+        byKey: new Map(clonedEntries.map((entry) => [entry.key, entry])),
+      };
+      const renamedTrText = rewriteSpecifiers(trText);
+      const renamedTrEntry = { ...trEntry, content: Buffer.from(renamedTrText, "utf8") };
+      usageRings.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
+      newChatLayout.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
+      const previewEntry = findPatchTarget(serverBaseline.asar, workspaceFloatingPanels.previewToolbarPatch);
+      const renamedPreviewBuf = Buffer.from(rewriteSpecifiers(previewEntry.content.toString("utf8")), "utf8");
+      const previewMutBody = Buffer.concat([serverBaseline.asar.body, renamedPreviewBuf]);
+      const previewMutEntries = clonedEntries.map((entry) => (
+        entry.key === previewEntry.key
+          ? {
+              ...entry,
+              entry: {
+                ...entry.entry,
+                offset: String(serverBaseline.asar.body.length),
+                size: renamedPreviewBuf.length,
+                integrity: { algorithm: "SHA256", hash: digest(renamedPreviewBuf) },
+              },
+            }
+          : entry
+      ));
+      const previewMutAsar = { ...renamedAsar, body: previewMutBody, entries: previewMutEntries, byKey: new Map(previewMutEntries.map((e) => [e.key, e])) };
+      workspaceFloatingPanels.apply(renamedTrText, createPatchContext(previewMutAsar, renamedTrEntry, renamedTrText));
+      const tlEntry = findPatchTarget(serverBaseline.asar, timelineCollapse);
+      const renamedTlText = rewriteSpecifiers(tlEntry.content.toString("utf8"));
+      timelineCollapse.apply(renamedTlText, createPatchContext(renamedAsar, { ...tlEntry, content: Buffer.from(renamedTlText, "utf8") }, renamedTlText));
+
+      // Identifiers containing `$` must be escaped before compiling dynamic RegExp patterns in usage-rings.
+      const paceId = trText.match(/\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)=\{ahead:[^{}]*?`Ahead of pace`/)?.[1];
+      const tsSelId = trText.match(/function\s+([A-Za-z_$][\w$]*)\([\w$]+\)\{return\s+[\w$]+\.timestampFormat\}/)?.[1];
+      assert(paceId && tsSelId, "Expected paceLabels and timestampFormatSelector identifiers");
+      const dollarSrc = renameIdentifier(renameIdentifier(trText, paceId, `${paceId}$1`), tsSelId, `${tsSelId}$2`);
+      const dollarPatched = usageRings.apply(dollarSrc, createPatchContext(serverBaseline.asar, trEntry, dollarSrc));
+      assert(dollarPatched.includes(`paceLabels: ${paceId}$1,`), "usage-rings must handle `$` inside resolved identifiers");
+
+      // Closing right panel preview mini-player guard must fail closed rather than silently skipping when anchor breaks.
+      const brokenCloseSrc = trText.replace("browserAutoShowFloatingPreview", "browserAutoShowFloatingPreviewBroken");
+      assert.throws(
+        () => workspaceFloatingPanels.apply(brokenCloseSrc, createPatchContext(serverBaseline.asar, trEntry, brokenCloseSrc)),
+        /Missing|Could not|Expected/,
+        "workspace-floating-panels must fail closed if v0.1.14 closePreviewPanel mini-player anchor changes"
+      );
+    }
     const telemetryChunk = findUniqueEntry(patchedServer.asar, /\/runtimeLayer-MUT99999\.mjs$/, "mutated runtimeLayer").content.toString("utf8");
     assert(telemetryChunk.includes("const make$999 = gen$1(function* () {\n\t/* T3_NO_TELEMETRY_V1 */"), "Renamed AnalyticsService make$999 must be stubbed");
     assert(telemetryChunk.includes("BoolCfg$99(\"T3CODE_TELEMETRY_ENABLED\").pipe(withDefault(false))"), "Renamed Boolean$1 config helper must keep the default-off telemetry flag");
