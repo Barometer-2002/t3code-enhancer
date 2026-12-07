@@ -4048,13 +4048,39 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
     }
   }
 
-  // Verify sidebar-new-chat guards null/negative activeSearchResultIndex
+  // Verify sidebar-new-chat guards null/negative activeSearchResultIndex, picks the real new-chat icon, and avoids local shadowing
   const mainJs = findPatchTarget(verifiedAsar, sidebarNewChat).content.toString("utf8");
-  assert(mainJs.includes('typeof g === "number" && g >= 0 && g < h'));
+  assert(mainJs.includes('typeof _t3eActiveResultIdx === "number" && _t3eActiveResultIdx >= 0 && _t3eActiveResultIdx < _t3eSearchCount'));
+  const sbMarkerIdx = mainJs.indexOf(sidebarNewChat.marker);
+  assert(sbMarkerIdx >= 0, "Missing sidebar-new-chat marker in patched main chunk");
+  const sbSnippet = mainJs.slice(sbMarkerIdx, sbMarkerIdx + 8000);
+  const clearIconUse = sbSnippet.match(/children:\s*\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\(([A-Za-z_$][\w$]*),\s*\{\s*className:\s*"size-3"/);
+  assert(clearIconUse, "Could not locate clearIcon usage in patched sidebar-new-chat");
+  assert(!new RegExp(`:\\s*${clearIconUse[1]}\\b`).test(sbSnippet), `sidebar-new-chat must not shadow clearIcon (${clearIconUse[1]}) with a local destructured binding`);
+  const newChatIconUse = sbSnippet.match(/\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\(([A-Za-z_$][\w$]*),\s*\{\s*className:\s*"t3e-new-chat-icon"/);
+  assert(newChatIconUse, "Could not locate newChatIcon usage in patched sidebar-new-chat");
+  const baselineMainJs = findPatchTarget(baselineAsar, sidebarNewChat).content.toString("utf8");
+  const origNewChatBtn = baselineMainJs.match(/label:[A-Za-z_$][\w$]*,tooltip:[A-Za-z_$][\w$]*,disabled:[A-Za-z_$][\w$]*,onClick:[A-Za-z_$][\w$]*,children:([A-Za-z_$][\w$]*)/);
+  if (origNewChatBtn) {
+    const origChildDef = baselineMainJs.match(new RegExp(`\\b${origNewChatBtn[1]}=\\(0,\\s*[A-Za-z_$][\\w$]*\\.jsx\\)\\(([A-Za-z_$][\\w$]*),\\{\\}\\)`));
+    assert(origChildDef, "Could not resolve original new-chat button icon definition");
+    assert.equal(newChatIconUse[1], origChildDef[1], "sidebar-new-chat must reuse the actual New thread icon rather than an earlier empty JSX element");
+  }
+
+  // Verify timeline-collapse flatToolGroupFn does not shadow outer useI18n (e.g. `l` in 0.1.14)
+  const timelineJs = findPatchTarget(verifiedAsar, timelineCollapse).content.toString("utf8");
+  const flatGroupMatch = timelineJs.match(/onWorkEntryContentReady:([A-Za-z_$][\w$]*)\}=\(0,[A-Za-z_$][\w$]*\.use\)\([A-Za-z_$][\w$]*\),([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)\(\)/);
+  assert(flatGroupMatch, "Could not locate flatToolGroupFn in patched timeline chunk");
+  assert.notEqual(flatGroupMatch[1], flatGroupMatch[3], `flatToolGroupFn must not shadow useI18n (${flatGroupMatch[3]}) with onWorkEntryContentReady local (${flatGroupMatch[1]})`);
 
   // Verify workspace-floating-panels Alt+S uses ev.code === "KeyS" (macOS Option+S compatibility)
   const patchedChat = hostWithRuntime(verifiedAsar, newChatLayout, "chat-patched").combined;
   assert(patchedChat.includes('ev.code === "KeyS"'));
+  if (baselineChat.includes("thread-details-machine-load-heading")) {
+    assert(patchedChat.includes("T3DetailsMachineLoadRingsMemo"), "usage-rings must replace 0.1.14 Machine load bar card with ring card");
+    assert(patchedChat.includes("liveHostResources:"), "usage-rings bridge must bind liveHostResources for machine load rings");
+    assert(patchedChat.includes("formatHostBytes:"), "usage-rings bridge must bind formatHostBytes for machine load rings");
+  }
   const patchedTabBar = hostWithRuntime(verifiedAsar, workspaceFloatingPanels.tabBarPatch, "tab-bar-patched").combined;
   assert(patchedTabBar.includes("rootRef.current.getClientRects().length === 0"));
 
