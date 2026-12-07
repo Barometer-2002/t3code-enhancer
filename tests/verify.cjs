@@ -1901,9 +1901,40 @@ function verifyUsageRingsUX(asar) {
     findSpeedTrait: (...args) => findSpeedTraitImpl(...args),
     getSelectChoices: (...args) => getSelectChoicesImpl(...args),
     isProviderReady: () => true,
+    useAtomValue: (atom) => {
+      if (atom === "t3e-resources") {
+        return {
+          _tag: "Success",
+          value: {
+            cpuUtilization: 0.42,
+            cpuCount: 8,
+            totalMemoryBytes: 16 * 1024 ** 3,
+            availableMemoryBytes: 8 * 1024 ** 3,
+            diskFreeBytes: 100 * 1024 ** 3,
+            diskTotalBytes: 200 * 1024 ** 3,
+          },
+        };
+      }
+      if (atom === "t3e-pressure") return { cpu: "none", memory: "none", disk: "none" };
+      if (atom === "t3e-connection") return true;
+      return undefined;
+    },
+    liveHostResources: () => "t3e-resources",
+    hostPressureAtom: "t3e-pressure",
+    connectionPresentationsAtom: "t3e-connection",
+    worstHostPressure: () => "none",
+    formatHostBytes: (bytes) => `${bytes}B`,
     preventDefault: () => {},
   };
   Object.assign(sandbox, loadRuntimeModule("usage-rings-ui", sandbox).exports.createUsageRingsRuntime(host));
+
+  // Machine-load rings must render the CPU / memory / disk rows from the 0.1.14 host atoms.
+  const machineLoadTree = sandbox.T3DetailsMachineLoadRings({ environmentId: "env-local" });
+  const machineLoadJson = JSON.stringify(machineLoadTree);
+  for (const label of ["Machine load", "CPU", "Memory", "Disk"]) {
+    assert(machineLoadJson.includes(label), `machine-load rings missing ${label}: ${machineLoadJson.slice(0, 400)}`);
+  }
+  assert(machineLoadJson.includes("t3e-text-125"), "machine-load rings must use the shared compact row typography");
 
   // 0) Context providers keep stable === value references across unrelated renders, and closed popovers omit heavy body JSX
   memoCursor = 0;
@@ -3371,6 +3402,8 @@ function verify014Contracts(verifiedAsar) {
     "floating panel titles need Chinese labels"
   );
   assert(!/tr\("Files"\)|tr\("Changes"\)|tr\("Terminal"\)|tr\("Browser"\)/.test(floating), "floating titles must not call gt-react with raw English");
+  const tabHost = hostWithRuntime(verifiedAsar, workspaceFloatingPanels.tabBarPatch, "tab-contract").combined;
+  assert(tabHost.includes("pullRequestStatusSeed"), "tab bar patch must preserve 0.1.14 pullRequestStatusSeeds forwarding");
 
   // sidebar: recent searches must be preserved and use the compiled menu labels.
   const sidebarMain = findPatchTarget(verifiedAsar, sidebarNewChat).content.toString("utf8");
@@ -3392,6 +3425,9 @@ function verify014Contracts(verifiedAsar) {
   assert(!/font-size:\s*\d+\.\d+px/.test(css), "theme must not use fractional px font sizes");
   assert(css.includes("font-size: 0.8125rem"), "theme font sizes must use a rem scale");
   assert(css.includes('[data-v2-item-type] > div:nth-child(2):empty'), "theme must hide 0.1.14 WorkRow empty containers");
+  assert(css.includes('[data-work-entry-id] > div.pb-2.ms-1'), "theme must neutralize the duplicate outer WorkRow panel frame");
+  assert(css.includes("[data-pull-request-summary-section]"), "theme must style the 0.1.14 pull-request summary card");
+  assert(css.includes("--diffs-line-height"), "theme must keep the code/diff line-height variable");
   assert(css.includes('data-testid="sidebar-draft-row"'), "theme must style 0.1.14 sidebar draft rows");
   assert(css.includes('data-testid="sidebar-row-folder"'), "theme must style 0.1.14 sidebar folder rows");
   assert(!/Cascadia Mono/.test(css), "theme mono stack must not put Cascadia Mono ahead of the host stack");

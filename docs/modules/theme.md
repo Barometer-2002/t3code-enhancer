@@ -16,7 +16,8 @@
 - 全界面图标按渲染尺寸使用 1.35 / 1.5 / 1.55 / 1.65px 四档物理线宽（不是单一 1.35px）。
 - **字号跟随 T3 外观滑块**：字号统一使用 rem 或 `var(--font-size-code, …)`，不再写死 `13.5px / 12.5px` 等小数字号；0.1.14 的 `<html>` 根字号由「界面字号」控制，代码块跟随「代码字号」。
 - 侧栏搜索、新聊天、会话行统一 32px 行高与 8px 圆角；主阅读栏保持 T3 原生 768px 内容列。
-- **0.1.14 结构适配**：`sidebar-draft-row` / `sidebar-row-folder` 复用白色激活卡片节奏；折叠态 WorkRow 的空第二个容器用 `:empty { display:none }` 隐藏，避免每条工具行下方多出空框；详情块使用 `data-thread-details-block-id`。
+- **0.1.14 结构适配**：`sidebar-draft-row` / `sidebar-row-folder` 复用白色激活卡片节奏；折叠态 WorkRow 的空第二个容器用 `:empty { display:none }` 隐藏，避免每条工具行下方多出空框；展开态 `div.pb-2.ms-1` 外层清零 padding/边框/背景，让内层卡片独占边框，避免双层框；详情块使用 `data-thread-details-block-id`。
+- **PR 汇总卡**：`data-pull-request-summary-scroll` / `data-pull-request-summary-section` 使用 13px 主行、12px 辅助与 `--cx-line-soft` 分隔线；`--diffs-line-height` 按 `--diffs-font-size × 1.8`。
 - **字体栈**：中文回退保留 Microsoft YaHei UI；等宽字体不再把 `Cascadia Mono` 排在宿主字体之前，避免与「外观 → 等宽字体」设置打架。
 - `+` 菜单、用量/上下文浮层、模型面板、思考深度滑块使用统一的 288px 宽度、14px 圆角、8px 行底纹语言。
 - 输入框单行 22px 圆角，多行随高度增长；底部托架与输入框上沿齐平贴合。

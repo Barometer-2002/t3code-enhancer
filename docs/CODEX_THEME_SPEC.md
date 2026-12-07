@@ -44,11 +44,13 @@
 - **代码字号**：代码块 / Diff / Shell 输出使用 `var(--font-size-code, 0.75rem)`；`--diffs-font-size` 由宿主注入，不要覆盖成固定 px。
 - **字体平滑**：不要强制 `-webkit-font-smoothing`；0.1.14 根据外观设置自行处理，强行 `auto !important` 会破坏 ClearType/灰度抗锯齿的平衡。
 - **等宽字体**：不要把 `Cascadia Mono` 排在宿主字体栈之前；保留 `Microsoft YaHei UI` 作为中文回退。
-- **WorkRow**：0.1.14 的 `Ku`/`Ju` 在折叠时仍渲染空的第二个容器；主题必须用 `[data-v2-item-type] > div:nth-child(2):empty { display: none }` 隐藏，避免空框；展开时不要给内层再加第二层边框。
+- **WorkRow**：0.1.14 的 `Ku`/`Ju` 在折叠时仍渲染空的第二个容器；主题必须用 `[data-v2-item-type] > div:nth-child(2):empty { display: none }` 隐藏，避免空框；展开时 `div.pb-2.ms-1` 外层必须清零 padding/边框/背景，让内层卡片独占边框，避免双层框。
 - **侧栏行**：新增 `data-testid="sidebar-draft-row"` / `"sidebar-row-folder"`；它们要复用 `sidebar-row-card` / `sidebar-row-slim` 的 9px 圆角、白色激活卡片与阴影节奏。
 - **详情块**：0.1.14 使用 `data-thread-details-block-id`（不是 `data-thread-details-block`）。
 - **Shadow DOM**：`@pierre/diffs` / `@pierre/trees` 的外部 CSS 无法穿透；只能通过主题 `colors` / `variants` 角色与可继承变量（`--diffs-*`、`--trees-*`、`--font-size-code`）控制。
 - **引用芯片**：`data-assistant-citation-chip` 使用 12px 辅助层级，不抢正文。
+- **PR 汇总卡**：0.1.14 使用 `data-pull-request-summary-scroll` / `data-pull-request-summary-section`；字号按 13px 主行、12px 辅助，分隔线使用 `--cx-line-soft`。
+- **代码/Diff 行高**：`--diffs-line-height` 按 `--diffs-font-size × 1.8` 设置，避免写死 19px 导致不同代码字号下比例失真。
 
 ## 5. 改动检查表
 

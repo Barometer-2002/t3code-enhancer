@@ -46,7 +46,7 @@
 
 ### 3.3 样式
 
-- Hero：`flex:1`、居中、`gap:12px`、`padding:24px 24px 32px`；标题 28px/400/1.35，项目名虚线底。
+- Hero：`flex:1`、居中、`gap:12px`、`padding:24px var(--chat-lane-inset-end, 24px) 32px var(--chat-lane-inset-start, 24px)`；右侧详情卡或分栏改变 chat lane 内缩时，标题与底部输入框保持同一中轴。标题 28px/400/1.35，项目名虚线底。
 - Tray：`margin: 0 var(--chat-composer-drawer-inset, 22px) 0`、`border-radius:16px 16px 0 0`、`padding:5px 12px`，与输入框上沿零重叠贴合。
 - 环境/项目按钮 30px 高、胶囊圆角；分支按钮 28px；更多按钮 28px 圆形。
 - 所有颜色走 `--cx-*` 变量，深色模式自动继承。
