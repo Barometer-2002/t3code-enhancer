@@ -2,12 +2,21 @@
 
 本文件面向 **AI Agent（作为项目初始化约束）** 与 **人类开发者**，沉淀硬性红线、隐蔽机制与真实踩坑经验；完整的系统分层拓扑、19+1 补丁映射表、四条核心流程图与接手开发路径见 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**，用户使用说明见 [README.md](README.md) 与 [使用教程.md](使用教程.md)。
 
+**文档体系（改代码前先读对应文档）**：
+
+- **[docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md)** — 视觉与交互设计唯一准则。所有配色、字号、间距、圆角、图标线宽、卡片形态的争议，以 Codex 桌面版 `webview.asar` 实测值裁决；历史对话只解释意图，旧文档不得覆盖实测结论。
+- **[docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md)** — 产品边界、模块组合、预设、非目标与验收标准。
+- **[docs/modules/](docs/modules/)** — 每个功能模块的设计意图、用户可见行为、实现结构、升级锚点、测试映射与边界。
+- **[docs/UPGRADE_ADAPTATION.md](docs/UPGRADE_ADAPTATION.md)** — T3 Code 新版本适配的规范性约束与验收清单；任何升级适配必须按此执行。
+- **[docs/MAINTAINER_WORKFLOW.md](docs/MAINTAINER_WORKFLOW.md)** — PR 拉取、隔离试配、发版流水线。
+
 ---
 
 ## 1. 硬性边界与开发约束
 
 - **零外部依赖**：仅使用 Node.js `>= 20` 内置模块，严禁引入 `dependencies` 或打包器依赖。
 - **修改范围红线**：所有功能仅通过本地 ASAR 静态重打包、外置零混淆 ESM 运行时与主题 JSON 生效；**禁止改动 AI Agent 核心执行引擎、模型通信协议与用户会话/工作区数据结构**。
+- **视觉唯一准则**：任何主题或 UI 运行时改动，配色、字号、间距、圆角、图标线宽、卡片形态一律以 **Codex 桌面版实测值** 为准（[docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md)）；历史实现或旧文档与实测冲突时，以实测为准，并在偏差登记中说明原因。
 - **三端归档形态差异（切忌按平台硬编码）**：
   - **Windows**：双档分离（`server.asar` 含 17 项服务端/前端补丁，`app.asar` 含 2 项桌面主进程补丁），默认由 `getArchiveTargetPaths()` 自动成对处理；显式 `--asar` 单档只改目标文件并提示跳过的跨端补丁。
   - **Linux（AppImage / `.deb`）与 macOS**：单档合并 `app.asar`（同时含 `apps/server/*` 与 `apps/desktop/*`）。必须始终用 `applicablePatchesForArchive()` 按归档内容过滤补丁。
@@ -117,6 +126,6 @@ T3 Code 前端由 Rolldown + React Compiler 构建，混淆名（如 `Cs`、`ve`
 > 完整的 PR 自动拉取/试配、提交前门禁与发版打包流程见 **[docs/MAINTAINER_WORKFLOW.md](docs/MAINTAINER_WORKFLOW.md)**。
 
 1. 运行 `npm run preflight`（或仅快速静态门禁 `npm run preflight -- --skip-tests`），自动校验 `git diff --check`、零外部依赖、行尾规范、`MARKER`/`LEGACY_MARKERS`、外置运行时零 `import` 与文档版本对齐。
-2. 补丁结构变更已同步递增 `MARKER` + 更新 `LEGACY_MARKERS`；外置 `lib/runtime/*.mjs` 保持零 `import` 并登记到 `PATCH_RUNTIME_NAMES`。
+2. 补丁结构变更已同步递增 `MARKER` + 更新 `LEGACY_MARKERS`；外置 `lib/runtime/*.mjs` 保持零 `import` 并登记到 `PATCH_RUNTIME_NAMES`；同步更新 `docs/ARCHITECTURE.md` 映射表与对应 `docs/modules/*.md` 的升级锚点。
 3. 至少通过 `npm run test:unit` 与 `npm test`；如改动构建引擎、事务/回滚、跨平台脚本或发版前，补跑 `npm run preflight -- --full --e2e`。
 4. 发版统一使用 `npm run release:pack`（解压验包 + SHA-256）与 `npm run release:publish`（防覆写 tag + 默认 Draft Release）；如需更新本机正在运行的 T3 Code 验证实机效果：提醒用户先彻底关闭 T3 Code（含托盘图标），再运行 `node cli.cjs repair`。

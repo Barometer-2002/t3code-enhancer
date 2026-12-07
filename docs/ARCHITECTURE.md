@@ -1,8 +1,10 @@
 # t3code-enhancer 架构蓝图与核心流程设计
 
-> [项目首页](../README.md) · [安装与使用教程](../使用教程.md) · [功能详解](FEATURES.md) · [隐私与安全](PRIVACY_AND_SECURITY.md) · [CLI 速查](CLI_REFERENCE.md) · [故障排查](TROUBLESHOOTING.md) · **架构蓝图** · [开发者约束](../AGENTS.md)
+> [项目首页](../README.md) · [设计规范](DESIGN_SPEC.md) · [产品规格](PRODUCT_SPEC.md) · [模块文档](modules/) · [升级适配规范](UPGRADE_ADAPTATION.md) · [安装与使用教程](../使用教程.md) · [功能详解](FEATURES.md) · [隐私与安全](PRIVACY_AND_SECURITY.md) · [CLI 速查](CLI_REFERENCE.md) · [故障排查](TROUBLESHOOTING.md) · **架构蓝图** · [开发者约束](../AGENTS.md)
 >
 > 本文档面向 **AI Agent** 与 **接手开发者**，将整个仓库压缩为可直接导航、理解与安全修改的架构蓝图。硬性开发红线与真实踩坑清单见根目录 [AGENTS.md](../AGENTS.md)。
+>
+> **文档分工**：视觉/交互数值以 [DESIGN_SPEC.md](DESIGN_SPEC.md) 的 Codex 桌面版实测为准；每个模块的设计意图、实现结构与升级锚点见 [docs/modules/](modules/)；新版本适配必须按 [UPGRADE_ADAPTATION.md](UPGRADE_ADAPTATION.md) 执行。
 
 ---
 
@@ -68,9 +70,9 @@ flowchart TD
 | 8 | `inline-file-diff` | `chat` | `DIFF` | `apps/server/dist/client/assets/ReadOnlyThreadTimeline-*.js` | `T3_INLINE_FILE_DIFF_V13` | `inline-diff-ui.mjs` |
 | 9 | `inline-file-diff-side-reveal` | `chat` | `DIFF` | `apps/server/dist/client/assets/DiffPanel-*.js` | `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V6` | — |
 | 10 | `inline-file-diff-quiet-review-toast` | `chat` | `DIFF` | `apps/server/dist/client/assets/runtime-*.js` | `T3_QUIET_REVIEW_SLOW_TOAST_V1` | — |
-| 11 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_USAGE_RINGS_V35` | `usage-rings-ui.mjs` |
+| 11 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_USAGE_RINGS_V37` | `usage-rings-ui.mjs` |
 | 12 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V5` | — |
-| 13 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_NEW_CHAT_LAYOUT_V10` | — |
+| 13 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_NEW_CHAT_LAYOUT_V11` | — |
 | 14 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V9` | `files-explorer-ui.mjs` |
 | 15 | `workspace-floating-panels` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_WORKSPACE_FLOATING_PANELS_V31` | `floating-panels-ui.mjs` |
 | 16 | `workspace-floating-tab-bar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PanelLayoutControls-*.js` | `T3_WORKSPACE_FLOATING_TAB_BAR_V16` | `tab-bar-ui.mjs` |
@@ -230,10 +232,12 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 ## 5. 常见开发任务直达路径（Playbook）
 
 1. **修改已有前端 UI / 交互**（如额度圈、实时速度、时间线、内联 Diff、浮窗）：
+   - 先读对应模块文档 [docs/modules/](modules/)，确认设计意图、关键约束与测试映射；
    - 优先只改对应 `lib/runtime/<name>.mjs`（保持零 `import`）；
    - 若需增减宿主注入符号或改动宿主 JSX 挂载点，再改 `lib/patches/<name>.cjs` 并**递增 `MARKER` + 旧标入 `LEGACY_MARKERS`**；
    - 在 `tests/verify.cjs` 对应 Suite 补回归用例 → 跑 `git diff --check && npm run test:unit && npm test`。
 2. **适配 T3 Code 新版本（如 `0.1.13+`）**：
+   - **完整规范见 [UPGRADE_ADAPTATION.md](UPGRADE_ADAPTATION.md)**；以下为速查：
    - 先对新版 ASAR 试跑 `node cli.cjs build /tmp/check.asar` 或 `npm test -- <new.asar>`，查看哪些模块进入 `auto-adapted` 或触发 fail-closed 报错；
    - 修复失败锚点（优先改用语义/AST 定位而非写死新混淆名），确认稳定后更新 `lib/version.cjs` 的 `T3_BASELINE_VERSION`、各补丁的 `ORIGINAL_HASH` 与 `linux.cjs` 的 `APPIMAGE_HASH`；
    - **版本递增规则**：常规客户端小版本跟进（仅更新基线哈希与少量锚点，不改模块结构）递增 `PATCH`（如 `0.2.1`）；若客户端大改版导致多补丁重写或弃用旧架构，再递增 `MINOR`（如 `0.3.0`）；

@@ -1,6 +1,6 @@
 # 维护者自动化流水线与发版指南
 
-本文档沉淀 `t3code-enhancer` 的五段式维护工作流：**自动拉取（社区 PR / 上游新版）→ 隔离 Worktree 试配 → 提交审查与测试 → 提交前门禁 → Review 修复与发版**。
+本文档沉淀 `t3code-enhancer` 的五段式维护工作流：**自动拉取（社区 PR / 上游新版）→ 隔离 Worktree 试配 → 提交审查与测试 → 提交前门禁 → Review 修复与发版**。上游版本适配的硬性规范、四道门禁与验收清单见 **[UPGRADE_ADAPTATION.md](UPGRADE_ADAPTATION.md)**，本文只描述流水线操作。
 
 整套流程采用**双层混合架构**：
 - **GitHub Actions（[ci.yml](../.github/workflows/ci.yml)）**：对所有 PR 与 `main` / `v*` push 运行只读、跨平台（Ubuntu / macOS / Windows）的 `preflight --ci`、`verify --unit` 与发行包干跑验包；
@@ -71,7 +71,7 @@
 
 ### 阶段 2：隔离 Worktree 试配规范
 
-- **绝不污染主工作区 `main`**：所有社区 PR 集成与上游版本试配都在独立 worktree 进行（如 `integrate/pr-9-fix-tray` 或 `feat/t3code-0.1.14`）。
+- **绝不污染主工作区 `main`**：所有社区 PR 集成与上游版本试配都在独立 worktree 进行（如 `integrate/pr-9-fix-tray` 或 `feat/t3code-<newVersion>`）。
 - **绝不触碰运行中的生产 ASAR**：Windows 上测试统一通过 `tests/verify.cjs`（临时副本构建）与 `tests/e2e-real.cjs`（临时 `server.asar` + 脱敏环境变量 + 无头 Chrome）完成。
 - **单分支收敛**：若社区 PR 本身干净且基于最新 `main`，可直接在该 PR 分支上审查合入；若需要解决冲突、补齐 `MARKER`/单测/三端兼容，则统一沉淀在 `integrate/pr-<N>-<slug>` 集成 PR 中，保留原作者 commit 或 `Co-authored-by`。
 
