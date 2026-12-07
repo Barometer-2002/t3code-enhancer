@@ -18,8 +18,8 @@
 | 画布 / 次表面 | `#FFFFFF` / `#F9F9F9`（深色 `#212121` / `#131313`） |
 | 边框 | 10% 墨色（深色 12% 白） |
 | 强调蓝 | `#3A83F7` |
-| 字体 | `-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif`；中文回退 Microsoft YaHei UI |
-| 等宽 | `"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace` |
+| 字体 | 优先 `"OpenAI Sans"`（Codex 自带，可从 `webview.asar` 提取后本机安装）；回退 `-apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", ...` |
+| 等宽 | `"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", "Microsoft YaHei UI", monospace`（不要以 `ui-monospace` / `Cascadia Mono` 打头） |
 | 基础字号 | `13px`；标题 `16/18/20/24px`；代码 `12px` |
 | 圆角 | 8 / 12.5 / 15 / 20 / 24px（`--corner-radius-scale:1.25`） |
 | 输入框圆角 | 22px（单行）/ 28px（多行） |
@@ -43,7 +43,8 @@
 - **字号跟随外观滑块**：`<html>` 根字号由「界面字号」控制；主题字号必须用 `rem` 或 `var(--font-size-code, …)`，不得写死小数 px（`13.5px` / `12.5px` 会发虚）。
 - **代码字号**：代码块 / Diff / Shell 输出使用 `var(--font-size-code, 0.75rem)`；`--diffs-font-size` 由宿主注入，不要覆盖成固定 px。
 - **字体平滑**：不要强制 `-webkit-font-smoothing`；0.1.14 根据外观设置自行处理，强行 `auto !important` 会破坏 ClearType/灰度抗锯齿的平衡。
-- **等宽字体**：不要把 `Cascadia Mono` 排在宿主字体栈之前；保留 `Microsoft YaHei UI` 作为中文回退。
+- **等宽字体**：不要把 `ui-monospace` / `Cascadia Mono` 排在宿主字体栈之前；保留 `Microsoft YaHei UI` 作为中文回退。
+- **OpenAI Sans**：Codex 的 `webview.asar` 自带 Regular / Medium / Semibold；本机安装后主题优先使用。字体文件属于 Codex 安装包，不纳入本仓库分发。
 - **WorkRow**：0.1.14 的 `Ku`/`Ju` 在折叠时仍渲染空的第二个容器；主题必须用 `[data-v2-item-type] > div:nth-child(2):empty { display: none }` 隐藏，避免空框；展开时 `div.pb-2.ms-1` 外层必须清零 padding/边框/背景，让内层卡片独占边框，避免双层框。
 - **侧栏行**：新增 `data-testid="sidebar-draft-row"` / `"sidebar-row-folder"`；它们要复用 `sidebar-row-card` / `sidebar-row-slim` 的 9px 圆角、白色激活卡片与阴影节奏。
 - **详情块**：0.1.14 使用 `data-thread-details-block-id`（不是 `data-thread-details-block`）。

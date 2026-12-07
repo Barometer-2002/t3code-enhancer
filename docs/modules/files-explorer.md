@@ -19,6 +19,7 @@
 
 - 右侧文件面板顶部具备三段切换：「所有更改 / 已更改的文件 / 所有文件」。
 - 「所有更改」按 git 变更构建树，目录可展开/收起，文件显示 `+N -M`。
+- 工作区干净但分支已有提交时，上半区不会消失：运行时读取 `status.branchChanges` 的汇总，并在需要时用 `gitQueries.diffPreview({sourceKind:"branch-range", metadataOnly:true})` 取回分支 diff 的文件列表，与工作区未提交文件合并去重。这样「已更改的文件 / 所有文件」双层结构始终反映分支真实差异。
 - 搜索框只过滤文件，不破坏目录层级；清空搜索后恢复完整树。
 - 「全部展开/收起」与三段视图联动；展开状态在切换后保持一致。
 - 点击文件在右侧打开预览/Diff，与行内 Diff 的文件链接共享选中状态。
@@ -63,7 +64,7 @@
 
 | 测试 | 覆盖 |
 | --- | --- |
-| Suite 16 `verifyFilesChangesExplorer` | 树归一化、搜索展开、三段 DOM 结构、展开全部同步 |
+| Suite 16 `verifyFilesChangesExplorer` | 树归一化、搜索展开、三段 DOM 结构、展开全部同步；工作区干净但分支有提交时仍渲染 changed-files 行 |
 | Suite 2 ~ 4 | `files-explorer-ui` 资产、桥接、Marker |
 | Suite 17 | 跨版本变异下的语义定位 |
 

@@ -4132,6 +4132,48 @@ function verifyFilesChangesExplorer(asar) {
   assert(changedRows.length >= 1, "T3FeChangedTreeNodes must render .t3e-fe-file-row for changed files");
   assert(JSON.stringify(changedRows).includes("a.ts"), "Changed file row must retain the file name");
   assert.equal(gitCalls, 1);
+
+  // A clean working tree with committed branch changes must still render the changed-files
+  // section (the PR card can show +N/-M while `workingTree.files` is empty).
+  const branchStatus = "branch-status";
+  const branchPreview = "branch-preview";
+  const branchRuntime = loadRuntimeModule("files-explorer-ui").exports.createFilesExplorerRuntime({
+    React: {
+      Fragment: Symbol("Fragment"),
+      useState: (init) => [typeof init === "function" ? init() : init, () => {}],
+      useEffect() {},
+      useMemo: (fn) => fn(),
+    },
+    jsx: feJsx,
+    jsxs: feJsx,
+    gitQueries: {
+      status: () => branchStatus,
+      diffPreview: () => branchPreview,
+    },
+    useQuery: (atom) => atom === branchPreview
+      ? { data: { files: [{ path: "src/branch.ts", insertions: 3, deletions: 1 }] } }
+      : { data: { workingTree: { files: [] }, branchChanges: { baseRef: "main", insertions: 3, deletions: 1 } } },
+    diffPanelStore: { getState: () => ({ selectGitScope() {} }) },
+    rightPanelStore: { getState: () => ({ open() {} }) },
+  });
+  const branchLayout = branchRuntime.T3FilesChangesLayout({
+    environmentId: "env",
+    cwd: "/repo",
+    threadRef,
+    allFilesNode: {},
+  });
+  const branchNodes = [];
+  const walkBranch = (node) => {
+    if (Array.isArray(node)) { for (const child of node) walkBranch(child); return; }
+    if (!node || typeof node !== "object") return;
+    branchNodes.push(node);
+    if (node.type === branchRuntime.T3FeChangedTreeNodes) walkBranch(node.type(node.props));
+    else walkBranch(node.props?.children);
+  };
+  walkBranch(branchLayout);
+  const branchRows = branchNodes.filter((node) => node.props?.className === "t3e-fe-file-row");
+  assert(branchRows.length >= 1, "FilesChangesLayout must show committed branch changes when the working tree is clean");
+  assert(JSON.stringify(branchRows).includes("branch.ts"), "Branch changed-files row must retain the branch file name");
   assert.equal(treeScans, 1);
   assert.equal(typeof expandAllSyncRef.current, "function", "T3FilesChangesLayout must register expandAllSyncRef callback");
   expandAllSyncRef.current(false);
