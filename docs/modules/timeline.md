@@ -9,8 +9,8 @@
 1. **折叠联动**：收起父级（回合 / 尝试 / 工具组）时，同步清空该分支下所有下级展开状态，不影响同级其他回合。
 2. **同文件折叠**：连续读/写同一文件时，把重复条目折叠为单行摘要，汇总行号/增删统计；外层计数去重。
 
-- 主补丁：`lib/patches/timeline-collapse.cjs`（Marker `T3_TIMELINE_CASCADE_V7`）
-- 摘要补丁：`timeline-collapse-summary`（Marker `T3_TIMELINE_SUMMARY_V4`）
+- 主补丁：`lib/patches/timeline-collapse.cjs`（Marker `T3_TIMELINE_CASCADE_V11`）
+- 摘要补丁：`timeline-collapse-summary`（Marker `T3_TIMELINE_SUMMARY_V5`）
 - 运行时：`lib/runtime/timeline-ui.mjs`
 - 目标：`ReadOnlyThreadTimeline-*.js`（主）、`session-logic-*.js`（摘要）
 - 归属 Pack：`chat` / 联动组 `TIMELINE`
@@ -31,6 +31,8 @@
 - 定位 `WorkEntryRow` 内部的 `data-v2-item-type`、`fallbackName`、`rotate-90`、`timestampFormat` 等结构，取得 `WorkRow` / `WorkIcon` / `ChevronRight` / `Timestamp`。
 - 通过 `ctx.resolveImportedAlias` 解析 `resolveRelPath`、`getAction`、`isEntryFailed`、`extractPaths`、`extractReadDetailPath`，失败时回退到结构正则。
 - 在宿主 disclosure handlers 块注入 `clearHiddenTimelineRows`，在 `turn-fold` / work group / `attempt-fold` 回调中调用运行时 `resetHiddenDisclosures()`。
+- **0.1.14 契约**：工具组 props 从 `disclosureAnchorKey` 改名为 `anchorKey`，`onToggleWorkEntry` 从三参改为单参；平铺版工具组必须按 `anchorKey` 解构并用 `onToggleEntry:(key)=>toggle(key)`，`aria-label` 使用宿主编译消息 `{$_hash:"ba2e438fdf4bed98",$_tree:"Tool calls"}`，不能直接传裸字符串给 gt-react 的 `useGT`。
+- **统计导入**：`checkpointSummaries`、`checkpointDiff`、`parseCheckpointDiff`、`reviewQueries`、`useQuery` 五项独立解析（0.1.14 已部分并入 `issuePresentation`，`useQuery` 谓词为 `dataUpdatedAt:` / `isPending:`）；任一失败必须显式报错，不能再用一个大 `try/catch` 全部置空。
 - 用平铺版工具组替换原组件，注入 `t3RenderSameFileChildren`，并用 `mountRuntime` 挂载 `timeline-ui`。
 
 ### 3.2 摘要补丁
@@ -73,6 +75,7 @@
 | 测试 | 覆盖 |
 | --- | --- |
 | Suite 14 `verifySameFileFolding` | 同文件读取/编辑折叠、范围合并、统计汇总、父级联动清理 |
+| Suite 12.5 `verify014Contracts` | `anchorKey`、单参 `onToggleWorkEntry`、`Tool calls` 编译消息、五项统计导入、唯一 `T3ReviewQueries` 导入 |
 | Suite 2 ~ 4 | 构建产物中的 `timeline-ui` 资产、桥接绑定、Marker |
 | Suite 17 | 跨版本变异下语义定位与 auto-adapt |
 

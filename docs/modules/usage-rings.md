@@ -6,7 +6,7 @@
 
 `usage-rings` 是体量最大的模块：把 T3 Code 的原生输入框底栏升级为 ChatGPT / Codex 风格的 `+` 菜单、常驻权限、合一模型/思考深度面板、`5h/7d` 双环额度、上下文占比与实时 `tok/s` 统计。
 
-- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V37`）
+- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V41`）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（约 5,000 行，零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ThreadRouteView-*.js`
 - 归属 Pack：`composer`
@@ -31,15 +31,24 @@
 - 选择模型面板：2×2 Harness 网格（超过 4 个可展开）、模型搜索、按 Claude / Codex 切换额度视图、访问权限切换、思考深度直达。
 - 思考深度面板：可点击/拖拽/键盘吸附的分段滑块；最高档点亮蓝紫星空流光并联动加速开关；右侧一键恢复默认。
 - **速度档位**：模型与推理弹窗显示当前模型支持的 Standard / Fast / Ultrafast；Fast 实心单闪电，Ultrafast 紫色双闪电；只支持两档的模型继续显示两档。解析逻辑：`t3ClassifySpeedTier()` / `t3ResolveSpeedOptions()`。
+- **Ultracode 开关**：0.1.14 的 `findSpeedTrait` 把 `ultracode` 从 `columnToggles` 拆到独立的 `ultracodeToggle`；推理面板会额外渲染 Ultracode 开关，点击直接调用宿主的 `changeBoolean`，不再静默吞掉该能力。
 
 ### 2.4 额度双环
 
 - 底栏左下角与右侧详情面板统一为同心双环：外环 7d、内环 5h（窗口顺序由 `t3PairUsageWindows()` 统一）。
 - 按当前选中模型匹配额度池；多模型共享池自动归并。函数：`t3SelectPrimaryQuotaForModel()`。
+- 0.1.14 的 `resolveAccountLimits` 需要第 5 个参数 `model`；同时新增 `{kind:"pool"}` 额度池与 HTTP `quotaAccounts` 窗口。`t3ResolveLimits()` 会带上当前模型，并在账号维度找不到时回退到 pool 窗口，避免共享池额度显示为 `—`。
 - 低额度自动转警告橙/红；悬停展开「用量」卡：当前模型行带“当前”徽标，5h/7d 各自显示重置倒计时。
 - 右侧详情面板用 `T3DetailsUsageRings` / `T3DetailsContextRing` 替换宿主原生条形图区域。
 
-### 2.5 上下文与实时速度
+### 2.5 机器负载三环（0.1.14）
+
+- 0.1.14 会话详情新增 CPU / 内存 / 磁盘条形图；本工具用与「用量限制」「上下文」一致的环形图卡片替换它们。
+- 三个环分别显示 CPU 使用率、内存占用（已用/总量）、磁盘占用（剩余空间）；CPU/内存/磁盘压力达到 elevated / severe 时环色转警告橙/错误红。
+- 连接断开时隐藏整张卡片，避免展示过期的本机负载；重连后恢复。
+- 数据来源：宿主的 `liveHostResources`、`hostPressureAtom`、`connectionPresentationsAtom`、`worstHostPressure`、`formatHostBytes`，全部通过 bridge 注入，运行时不做额外轮询。
+
+### 2.6 上下文与实时速度
 
 - 底栏右侧显示 `上下文占比 · tok/s`（例如 `3.5% · 61.7 tok/s`），替换原来的具体 token 占用数。
 - 悬停统计卡：上下文进度、自动压缩刻度、会话费用、缓存命中率、回合/步骤、本轮耗时、输入/输出 token。

@@ -38,10 +38,11 @@ const {
 const { ENHANCER_TAG, T3_BASELINE_VERSION } = require("./lib/version.cjs");
 
 const T3_VERSION = T3_BASELINE_VERSION;
-// SHA-256 published on the upstream v0.1.13 release asset (v0.1.12 also retained for smooth dual-baseline upgrades).
-const APPIMAGE_HASH = "dac1bbe9e93c1a5fb0942332befa998597f6a086232a87766ef5d8235a44f56d";
+// SHA-256 of the official v0.1.14 AppImage; v0.1.13 / v0.1.12 hashes are retained for smooth upgrades.
+const APPIMAGE_HASH = "a13648ef0d9298cc6b5d53f4768105750dc089f4a38a78ea27bfa8e48ade7a45";
 const KNOWN_APPIMAGE_HASHES = new Set([
   APPIMAGE_HASH,
+  "dac1bbe9e93c1a5fb0942332befa998597f6a086232a87766ef5d8235a44f56d",
   "66b91551571df6d29b55cb590295edf411cff96c95a8feb3f41c3ca595d722e2",
 ]);
 const MANAGED_FILE = ".t3code-enhancer-appimage";

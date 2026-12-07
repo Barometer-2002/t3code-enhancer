@@ -6,7 +6,7 @@
 
 把 T3 Code 的“空状态新建对话页”从悬空居中改成 ChatGPT / Codex 风格：上方欢迎语 + 项目切换，下方吸底输入框 + 环境/项目/分支托架。
 
-- 补丁：`lib/patches/new-chat-layout.cjs`（Marker `T3_NEW_CHAT_LAYOUT_V11`）
+- 补丁：`lib/patches/new-chat-layout.cjs`（Marker `T3_NEW_CHAT_LAYOUT_V14`）
 - 目标：`ThreadRouteView-*.js`
 - 归属 Pack：`workspace`
 

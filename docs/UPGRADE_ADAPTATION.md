@@ -160,7 +160,23 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 - **安装失败**：Windows 逆序 rename 回滚；Linux/macOS 用 `replaceStagedInstall` / `recoverPreviousInstall` 恢复旧目录。
 - **已发布版本发现问题**：递增 PATCH 发布修复，不 force push、不覆写 tag。
 
-## 7. 常见失败对照
+## 7. 版本适配案例：0.1.14 实测契约
+
+以下是 0.1.14 适配中真实踩过的契约变化，后续版本同类改动按此排查：
+
+| 变化 | 症状 | 正确做法 |
+| --- | --- | --- |
+| 工具组 props `disclosureAnchorKey` → `anchorKey`，`onToggleWorkEntry` 三参 → 单参 | 工具行展开/收起锚点恒为 `undefined` | 解构 `anchorKey`，`onToggleEntry:(key)=>toggle(key)`；断言不能只测字符串存在 |
+| `checkpointSummaries` 等并入 `issuePresentation`，`useQuery` 谓词变 `dataUpdatedAt:` / `isPending:` | 一个大 `try/catch` 把五个导入全部置空，同文件行数统计丢失 | 五项独立解析；0.1.14 上必须全部命中，失败即中止 |
+| `useI18n` / `useFormatMessage` 在部分 chunk 实为 `useGT` / `useMessages` | 中文界面露出英文或 `:eyJ...` 尾串 | 传 `{$_hash,$_tree}` 编译消息，或使用本工具自己的中英标签映射；不要给 `useGT` 传裸字符串 |
+| `resolveAccountLimits` 增加第 5 参 `model`，新增 `{kind:"pool"}` / `quotaAccounts` | 共享额度池显示 `—` | 传当前模型，并在账号维度缺失时回退 pool 窗口 |
+| `findSpeedTrait` 把 `ultracode` 拆到 `ultracodeToggle` | Ultracode 开关消失 | 在推理面板单独渲染并调用 `changeBoolean` |
+| `<html>` 根字号由界面滑块控制，`--font-size-code` 控制代码字号 | 主题写死 px 导致滑块无效、字号发虚 | 字号用 rem / `var(--font-size-code)`；不要强制 `-webkit-font-smoothing` |
+| `@pierre/diffs` / `@pierre/trees` 迁入 Shadow DOM | 外部 CSS 选择器失效 | 用主题 `colors`/`variants` 与可继承变量，不要猜 Shadow 内部类名 |
+| `WorkRow` 折叠时仍渲染空第二个容器 | 每条工具行下方出现空框 | `:empty { display:none }`，并避免展开态双层边框 |
+| 同一 chunk 可能有多条 `import` 声明 | `ensureChunkImport` 只查第一条，重复注入同名导入导致构建失败 | 遍历所有同路径 import，找到所需 export 后复用 |
+
+## 8. 常见失败对照
 
 | 现象 | 常见原因 | 处理 |
 | --- | --- | --- |

@@ -6,8 +6,8 @@
 
 `inline-diff` 让用户不必离开对话就能看到文件改动：点击时间线里的文件编辑条目，就地展开红绿行内 Diff；点击文件名可跳到右侧 Diff 栏并定位到同一文件。同时消除后台 Diff 慢请求弹窗。
 
-- 主补丁：`lib/patches/inline-file-diff.cjs`（Marker `T3_INLINE_FILE_DIFF_V13`）
-- 侧栏定位：`inline-file-diff-side-reveal`（Marker `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V6`）
+- 主补丁：`lib/patches/inline-file-diff.cjs`（Marker `T3_INLINE_FILE_DIFF_V16`）
+- 侧栏定位：`inline-file-diff-side-reveal`（Marker `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V8`）
 - 静默慢请求：`inline-file-diff-quiet-review-toast`（Marker `T3_QUIET_REVIEW_SLOW_TOAST_V1`）
 - 运行时：`lib/runtime/inline-diff-ui.mjs`
 - 归属 Pack：`chat` / 联动组 `DIFF`

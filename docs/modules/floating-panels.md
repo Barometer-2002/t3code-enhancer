@@ -10,8 +10,8 @@
 
 | 补丁 | Marker | 目标 |
 | --- | --- | --- |
-| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V31` | `ThreadRouteView-*.js` |
-| `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V16` | `PanelLayoutControls-*.js` |
+| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V34` | `ThreadRouteView-*.js` |
+| `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V19` | `PanelLayoutControls-*.js` |
 | `workspace-floating-preview-toolbar` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | `PreviewPanel-*.js` |
 | `workspace-floating-preview-responsive` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V2` | `main-*.js` |
 
@@ -30,6 +30,7 @@
 
 - 浮窗支持八方向缩放、边缘磁吸（18px 阈值）、多窗防重叠、拖回标签栏归位。
 - 浮窗位置/尺寸记忆在 `localStorage`，窗口尺寸变化时自动夹回可视区域。
+- 浮窗标题使用本工具自己的中英标签映射（文件/更改/终端/浏览器/设备/拉取请求/子代理/对话/侧边对话），不再把裸英文传给 gt-react 的 `useI18n`；中文界面下标题保持中文。
 - 全屏主对话可转为可拖动浮窗，收起为状态胶囊（圆点颜色反映运行中/待确认/已完成）；点「主对话」临时铺满，切回不跳滚动条。
 - `Alt+S` / `Option+S` 或右上角 `⇄` 一键左右互换，并记住习惯。
 

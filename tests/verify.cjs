@@ -8,7 +8,7 @@ const { runInNewContext, createContext, runInContext } = require("node:vm");
 
 const { readAsar, readEntryBuffer, findUniqueEntry, getAsarAppVersion, writePatchedAsar, validateScriptSyntax, digest } = require("../lib/asar.cjs");
 const { verifyInjectedScope, findPatchTarget, createPatchContext, resolveRelativeKey } = require("../lib/resolver.cjs");
-const { collectTopLevelBindings, findUndeclaredIdentifiers, tokenize, parseImports } = require("../lib/js-ast.cjs");
+const { collectTopLevelBindings, findUndeclaredIdentifiers, findEnclosingFunction, tokenize, parseImports } = require("../lib/js-ast.cjs");
 const { ALL_PATCHES, selectPatches, applicablePatchesForArchive, inspectArchive, summarizeModuleStates, resolvePristineBaseline, buildPatchedArchive, getLinuxAsarCandidates, getAsarPaths, getArchiveTargetPaths, isLinuxAppRunning, parseCliArgs, buildDelegatedArgs, isThemeOnlySelection, shouldDelegateToLinux, shouldDelegateToMacos, isMacosBundleAsarPath, resolveCanonicalPath, assertSafeAsarTargets, runAsarTransaction, matchesSelectedPatches, getArchiveCompatibilityTier, cmdInstall, cmdRepair, cmdUninstall } = require("../cli.cjs");
 const { PACKS, PRESETS, resolveInstallPlan, parsePlatformArgs } = require("../lib/packs.cjs");
 const { withInstallDirectoryLock } = require("../lib/install-state.cjs");
@@ -49,7 +49,7 @@ function entryText(asar, rec) {
 
 // Resolve a patched host chunk together with every external t3e-*.js runtime asset it imports.
 function hostWithRuntime(asar, patch, label) {
-  const entry = findUniqueEntry(asar, patch.targetRegex, label || patch.id);
+  const entry = findPatchTarget(asar, patch);
   const text = entry.content.toString("utf8");
   const assets = [];
   for (const [, name] of text.matchAll(/from\s*"\.\/(t3e-[\w.-]+\.js)"/g)) {
@@ -1166,615 +1166,90 @@ function verifyExternalFloatingRuntime(asar) {
   assert.equal(swapCalls, 1);
   assert.equal(toolbarRuntime.T3PanelToolbar({ fullscreen: true, sheet: false, maximize: "MAX", toggle: "TOG" }).props.children[1].props.children[0], null);
   assert.equal(toolbarRuntime.T3PanelToolbar({ fullscreen: false, sheet: true, maximize: "MAX", toggle: "TOG" }).props.children[1].props.children[0], null);
-}
 
-function verifyFloatingPanelPortal(asar) {
-  if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
-  const chunk = findUniqueEntry(asar, workspaceFloatingPanels.targetRegex, workspaceFloatingPanels.id);
-  const source = chunk.content.toString("utf8");
-  const rolldownImport = source.match(/import\{i as e\}from"(\.\/rolldown-runtime-[\w-]+\.js)"/);
-  const reactDomImport = source.match(/import\{[^}]*\br\b[^}]*\}from"(\.\/with-selector-[\w-]+\.js)"/);
-  const surfaceEqHelpers = source.match(/^function t3ShallowObjEqual\([\s\S]+?^function t3SurfaceMountPropsEqual\([\s\S]+?^\}/m);
-  const surfaceMount = source.match(/^const T3SurfaceMount = Z\.memo\([\s\S]+?^\}, t3SurfaceMountPropsEqual\);/m);
-  assert(rolldownImport && reactDomImport && surfaceEqHelpers && surfaceMount, "Missing native React DOM binding or injected surface mount");
-
-  // Verify T3SurfaceMount prop comparator bails out when ChatView rebuilds shallow-equal panelProps
-  const { t3SurfaceMountPropsEqual } = runInNewContext(
-    surfaceEqHelpers[0] + "\n({ t3SurfaceMountPropsEqual })",
-    {}
-  );
-  const sharedSurf = { id: "s1", kind: "diff" };
-  const sharedRef = { environmentId: "e1", threadId: "t1" };
-  const sharedOpenDiff = () => {};
-  const mkPanelProps = (extra = {}) => ({
-    surface: sharedSurf,
-    activeSurfaceId: "s1",
-    threadRef: sharedRef,
-    environmentId: "e1",
-    visible: true,
-    sideChatParentPanel: { openToolDiff: sharedOpenDiff },
-    terminal: { launchContext: null, keybindings: "kb", onNewTerminal: extra.onNewTerminal },
-    pullRequest: { capabilityKnown: true, projectId: "p1" },
-    files: { projectId: "p1", workspaceRoot: "C:/repo" },
-    ...extra,
-  });
-  const onNewTerm = () => {};
-  const pp1 = mkPanelProps({ terminal: { launchContext: null, keybindings: "kb", onNewTerminal: onNewTerm } });
-  const pp2 = mkPanelProps({ terminal: { launchContext: null, keybindings: "kb", onNewTerminal: onNewTerm } });
-  assert.equal(t3SurfaceMountPropsEqual(
-    { surface: sharedSurf, slot: null, parkingSlot: null, visible: true, floating: false, onFloatNew: onNewTerm, panelProps: pp1 },
-    { surface: sharedSurf, slot: null, parkingSlot: null, visible: true, floating: false, onFloatNew: onNewTerm, panelProps: pp2 }
-  ), true, "T3SurfaceMount comparator must treat fresh shallow-equal panelProps as unchanged");
-  const ppChanged = mkPanelProps({ visible: false, terminal: { launchContext: null, keybindings: "kb", onNewTerminal: onNewTerm } });
-  assert.equal(t3SurfaceMountPropsEqual(
-    { surface: sharedSurf, slot: null, parkingSlot: null, visible: true, floating: false, onFloatNew: onNewTerm, panelProps: pp1 },
-    { surface: sharedSurf, slot: null, parkingSlot: null, visible: true, floating: false, onFloatNew: onNewTerm, panelProps: ppChanged }
-  ), false, "T3SurfaceMount comparator must re-render when a field changes");
-
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t3e-react-dom-"));
-  const files = new Set();
-  function writeFile(name, text) {
-    fs.writeFileSync(path.join(dir, name), text);
-    files.add(name);
-  }
-  function copyModule(name) {
-    if (files.has(name)) return;
-    const record = asar.byKey.get(path.posix.join(path.posix.dirname(chunk.key), name));
-    assert(record, "Missing archived module: " + name);
-    const offset = Number(record.entry.offset);
-    const text = asar.body.toString("utf8", offset, offset + record.entry.size);
-    writeFile(name, text);
-    for (const [, dependency] of text.matchAll(/from"\.\/([\w.-]+\.js)"/g)) copyModule(dependency);
-  }
-  try {
-    copyModule(path.posix.basename(rolldownImport[1]));
-    copyModule(path.posix.basename(reactDomImport[1]));
-    writeFile("package.json", '{"type":"module"}');
-    writeFile("portal.mjs", [
-      'import assert from "node:assert/strict";',
-      rolldownImport[0] + ";",
-      reactDomImport[0] + ";",
-      'const aF = e(r(), 1);',
-      'const Z = { memo: (render) => render, useState: (init) => [init()], useLayoutEffect: () => {}, useMemo: (fn) => fn() };',
-      'const host = { nodeType: 1 };',
-      'const document = { createElement: () => host };',
-      'const aN = () => null;',
-      'const $ = { jsx: (type, props) => ({ type, props }) };',
-      surfaceEqHelpers[0],
-      surfaceMount[0],
-      'const surface = { id: "files" };',
-      'const portal = T3SurfaceMount({ surface, panelProps: {}, slot: null, visible: true });',
-      'assert.equal(portal.$$typeof, Symbol.for("react.portal"));',
-      'assert.equal(portal.containerInfo, host);',
-      'assert.equal(portal.children.props.surface, surface);',
-    ].join("\n"));
-    execFileSync(process.execPath, [path.join(dir, "portal.mjs")]);
-  } finally {
-    for (const name of files) fs.unlinkSync(path.join(dir, name));
-    fs.rmdirSync(dir);
-  }
-}
-
-function verifyWorkspaceToolbar(asar) {
-  if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
-  const patch = workspaceFloatingPanels;
-  const source = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
-  const toolbar = source.match(/^function T3DividerSwapButton\([\s\S]+?(?=^function T3ChatColumnShell\()/m);
-  const shell = source.match(/^function T3WorkspacePanelShell\(props\) \{[\s\S]+?^\}/m);
-  assert(toolbar && shell, "Missing main chat toolbar or workspace shell");
-  let swappedCalls = 0;
-  const context = { labels: { pillIdle: "Main chat", swapLayout: "Swap layout", minimizeChat: "Minimize" }, chatFloat: false, swapped: true, toggleSwap: () => swappedCalls++ };
-  const jsx = (type, props) => ({ type, props });
-  const { T3DividerSwapButton, T3ChatToolbar, T3PanelToolbar } = runInNewContext(
-    toolbar[0] + "\n({ T3DividerSwapButton, T3ChatToolbar, T3PanelToolbar })",
-    {
-      Z: { useContext: () => context },
-      T3FloatContext: {},
-      fr: "Tooltip",
-      bt: "TooltipTrigger",
-      se: "TooltipPopup",
-      $: { jsx, jsxs: jsx },
-    }
-  );
-  const controls = { kind: "conversation" };
-  const toggle = { kind: "workspace" };
-  const maximize = { kind: "maximize" };
-  assert.equal(T3ChatToolbar({ controls }).props.children.filter(Boolean).length, 1);
-  assert(source.includes("showRightPanelControl:!Ga"), "Right panel toggle must join chat header toolbar when panel is closed");
-  assert(!source.includes("data-t3e-fixed-actions"), "Top-right fixed actions overlay should be removed");
-  const dividerSwap = T3DividerSwapButton();
-  assert.equal(dividerSwap.type, "Tooltip");
-  assert.equal(dividerSwap.props.children[1].props.side, "right");
-  const swapBtn = dividerSwap.props.children[0].props.render;
-  assert.equal(swapBtn.props.className, "t3e-divider-swap-btn");
-  assert.equal(swapBtn.props["aria-pressed"], true);
-  let pointerStopped = false;
-  let clickStopped = false;
-  swapBtn.props.onPointerDown({ stopPropagation: () => { pointerStopped = true; } });
-  swapBtn.props.onClick({ stopPropagation: () => { clickStopped = true; } });
-  assert.equal(pointerStopped && clickStopped, true);
-  assert.equal(swappedCalls, 1);
-  assert(shell[0].includes("props.open && !props.sheet && !props.maximized && !ctx.chatFloat"));
-  const split = T3PanelToolbar({ fullscreen: false, maximize, toggle }).props.children;
-  assert.equal(split[0], null);
-  assert.equal(split[1].props.children[0], maximize);
-  context.chatFloat = true;
-  const floating = T3ChatToolbar({ controls }).props;
-  assert.equal(floating["data-t3e-conversation-actions"], "");
-  assert.equal(floating.children.filter(Boolean).length, 2);
-  let selected = 0;
-  context.chatSelected = false;
-  context.showMainChat = () => selected++;
-  const fullscreen = T3PanelToolbar({ fullscreen: true, maximize, toggle }).props.children;
-  assert.equal(fullscreen[0].props.children, "Main chat");
-  assert.equal(fullscreen[1].props.children[0], maximize);
-  assert.equal(fullscreen[1].props.children[1], toggle);
-  fullscreen[0].props.onClick();
-  assert.equal(selected, 1);
-  context.chatSelected = true;
-  assert.equal(T3PanelToolbar({ fullscreen: true, maximize, toggle }).props.children[0].props["aria-pressed"], true);
-  assert.match(source, /\[data-t3e-workspace\] \[data-chat-header\] \.t3e-chat-toolbar button svg[\s\S]*width: 15px !important; height: 15px !important;/);
-  assert.match(source, /\[data-t3e-workspace\] > \[data-preview-panel-mode=\\?"inline\\?"\][\s\S]*z-index: 2; isolation: isolate;/);
-  assert.match(source, /\.t3e-divider-swap-btn \{[\s\S]*--t3e-swap-tx: -100%;[\s\S]*left: -1px;[\s\S]*opacity: 0; pointer-events: none;/, "Divider swap button must sit on the chat side of the divider so Browser WebContentsView cannot slice it");
-  assert.match(source, /\[data-t3e-swap=\\?"true\\?"\] > \[data-preview-panel-mode=\\?"inline\\?"\] > \.t3e-divider-swap-btn \{[\s\S]*--t3e-swap-tx: 100%;[\s\S]*right: -1px;/, "Swapped divider swap button must sit on the right chat side away from left Browser WebContentsView");
-  assert.match(source, /\[data-preview-panel-mode=\\?"inline\\?"\] > \[role=\\?"separator\\?"\]:hover:not\(:active\) ~ \.t3e-divider-swap-btn[\s\S]*opacity: 1; pointer-events: auto;/, "Hovering vertical separator must reveal swap button");
-  const plc = findUniqueEntry(asar, patch.tabBarPatch.targetRegex, patch.tabBarPatch.id).content.toString("utf8");
-  assert(plc.includes("children:[U,e.enhancerDividerSlot,re]"), "Panel divider must host enhancerDividerSlot");
-  const pwMatch = source.match(/function oG\(e\)\{[\s\S]+?\}(?=function sG\()/);
-  const ecMatch = plc.match(/function Wo\(e\)\{[\s\S]+?\}(?=function Go\()/);
-  const kcMatch = plc.match(/function qo\(e\)\{[\s\S]+?\}(?=function Jo\()/);
-  const hhMatch = plc.match(/function kp\(e\)\{[\s\S]+?\}(?=function Ap\(\))/);
-  assert(pwMatch && ecMatch && kcMatch && hhMatch, "Missing oG/kp/Wo/qo in patched bundle");
-  const sentinel = Symbol.for("react.memo_cache_sentinel");
-  const slotSentinel = { $$typeof: "swap-btn-slot" };
-  let capturedResizeEdge = null;
-  const memoByComponent = new Map();
-  let currentComponent = "root";
-  const getMemo = (size) => {
-    let arr = memoByComponent.get(currentComponent);
-    if (!arr) {
-      arr = Array(size).fill(sentinel);
-      memoByComponent.set(currentComponent, arr);
-    }
-    return arr;
+  // Regression: T3WorkspacePanelShell must forward v0.1.14 multi-select / drag props (ref, selectionScope,
+  // onMoveSurfaces, onCloseSelectedSurfaces) only when provided, and preserve extra onActivate args (extendSelection).
+  const shellCalls = { activate: [], moveMany: [], closeMany: [], raise: [], show: 0 };
+  const shellRef = { current: null };
+  const shellCtx = {
+    swapped: false,
+    dockedSurfaces: [{ id: "s1", kind: "browser" }, { id: "s2", kind: "diff" }],
+    dockedActiveSurface: { id: "s1", kind: "browser" },
+    chatSelected: false,
+    showWorkspace: () => { shellCalls.show += 1; },
+    raise: (id) => { shellCalls.raise.push(id); },
+    toggleFloat: () => {},
+    windowsById: new Map(),
+    labels: { dock: "Dock", float: "Float" },
   };
-  const HhTree = runInNewContext(
-    `${ecMatch[0]}\n${kcMatch[0]}\n${hhMatch[0]}\n${pwMatch[0]}\n({ oG, kp, Wo, qo })`,
-    {
-      Q: {
-        c: getMemo,
-        useRef: (init) => ({ current: init }),
-        useEffect: () => {},
-        useLayoutEffect: () => {},
-        useState: (init) => [typeof init === "function" ? init() : init, () => {}],
-        useEffectEvent: (fn) => fn,
-      },
-      $: {
-        c: getMemo,
-        jsx: (type, props) => ({ type, props }),
-        jsxs: (type, props) => ({ type, props }),
-      },
-      Z: {
-        jsx: (type, props) => ({ type, props }),
-        jsxs: (type, props) => ({ type, props }),
-      },
-      B: () => (s) => s,
-      R: () => (s) => s,
-      a: (s) => s,
-      Y: (...args) => args.filter(Boolean).join(" "),
-      ua: () => ({ profiles: [] }),
-      pn: () => ({ resolvedTheme: "light" }),
-      Yi: () => ({}),
-      gn: (fn) => fn,
-      io: () => {},
-      ao: () => {},
-      _o: () => {},
-      fp: () => "Changes",
-      tp: () => null,
-      hp: () => ({ url: "", capturedUrl: "" }),
-      rp: () => null,
-      Ep: "SurfaceTab",
-      ta: "ta",
-      na: "--panel-width",
-      Ay: (u) => {
-        capturedResizeEdge = u.edge;
-        return { width: 420, handlers: {}, observeRow: () => () => {} };
-      },
-      My: (props) => {
-        currentComponent = "kp";
-        return HhTree.kp(props);
-      },
-      Wo: (props) => {
-        currentComponent = "Wo";
-        return HhTree.Wo(props);
-      },
-      Gi: "ScrollArea",
-      Cp: "TabStrip",
-      re: "Tooltip",
-      P: "TooltipTrigger",
-      A: "Button",
-      He: "ChevronLeft",
-      b: "TooltipPopup",
-      W: "Kbd",
-      ge: "ChevronRight",
-      T3NewTabStripControl: "NewTabStrip",
-      T3ChatGptSurfaceLauncher: "Launcher",
-      we: "B", ft: "T", ke: "F", $e: "D", Li: { pullRequest: "P", link: "L" }, dt: "M", ho: "S",
-      Yf: {}, Xf: "", Qf: 2, H: true,
-    }
-  );
-  // Intercept kp's local `let ve = Wo` call cleanly via renderComponentTree
-  const renderComponentTree = (node) => {
-    let cur = node;
-    while (cur && typeof cur.type === "function") {
-      currentComponent = cur.type.name || "anon";
-      cur = cur.type(cur.props);
-    }
-    return cur;
-  };
-  const renderInlinePanel = (enhancerDividerSlot, enhancerResizeEdge = "right") => renderComponentTree((() => {
-    currentComponent = "oG";
-    return HhTree.oG({
-      sheet: false,
-      workspaceLayoutElement: null,
-      widthStorageKey: "k",
-      open: true,
-      maximized: false,
-      layoutControls: { id: "lc" },
-      surfaces: [{ id: "diff", kind: "diff" }],
-      environmentId: "env-1",
-      activeSurfaceId: "diff",
-      pendingSurfaceIds: new Set(),
-      terminalLabelsById: new Map(),
-      onActivate: () => {},
-      onCloseSurface: () => {},
-      enhancerResizeEdge,
-      enhancerDividerSlot,
-      children: { id: "dock-body" },
-    });
-  })());
-  const firstRender = renderInlinePanel(slotSentinel, "right");
-  assert.equal(capturedResizeEdge, "right");
-  assert.equal(firstRender.props["data-preview-panel-mode"], "inline");
-  assert.equal(firstRender.props.children[1], slotSentinel, "oG -> kp -> Wo -> qo must preserve enhancerDividerSlot on inline divider");
-  const secondRender = renderInlinePanel(null, "left");
-  assert.equal(capturedResizeEdge, "left");
-  assert.equal(secondRender.props.children[1], null, "Memo cache invalidation in kp/qo must hide divider slot when enhancerDividerSlot becomes null");
-  const thirdRender = renderInlinePanel(slotSentinel, "left");
-  assert.equal(thirdRender.props.children[1], slotSentinel, "Memo cache invalidation in kp/qo must restore divider slot when reopened");
-
-  // Fullscreen Main Chat <-> floating tab scroll pinning (suppress smooth scroll & hide intermediate reflow until ResizeObserver settles)
-  const shellMatch = source.match(/^function T3ChatColumnShell\([\s\S]+?(?=^function T3FloatButton\()/m);
-  assert(shellMatch && source.includes('setAttribute("data-t3e-chat-settling", "true")'), "Missing T3ChatColumnShell fullscreen scroll settling logic");
-  const protoScrollCalls = [];
-  class MockScrollElement {
-    constructor() {
-      this.clientWidth = 1200;
-      this.clientHeight = 800;
-      this.scrollHeight = 4000;
-      this.scrollTop = 3200;
-      this.firstElementChild = { id: "content" };
-      this.listeners = new Map();
-    }
-    addEventListener(type, fn) {
-      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-      this.listeners.get(type).add(fn);
-    }
-    removeEventListener(type, fn) {
-      this.listeners.get(type)?.delete(fn);
-    }
-    dispatch(type) {
-      for (const fn of [...(this.listeners.get(type) || [])]) fn({ type });
-    }
-    scrollTo(opts) {
-      protoScrollCalls.push(opts);
-    }
-  }
-  const scroller = new MockScrollElement();
-  const colAttrs = new Map();
-  const colListeners = new Map();
-  const mockCol = {
-    style: {},
-    querySelector: (sel) => (sel === ".messages-timeline-scroll" ? scroller : null),
-    hasAttribute: (k) => colAttrs.has(k),
-    setAttribute: (k, v) => colAttrs.set(k, v),
-    removeAttribute: (k) => colAttrs.delete(k),
-    addEventListener: (type, fn) => {
-      if (!colListeners.has(type)) colListeners.set(type, new Set());
-      colListeners.get(type).add(fn);
+  const shellRuntime = ui.createFloatingPanelsRuntime({
+    React: {
+      Fragment: Symbol("Fragment"),
+      memo: (fn) => fn,
+      createContext: (def) => ({ _def: def, Provider: "Provider" }),
+      useContext: () => shellCtx,
+      useRef: (init) => ({ current: init }),
+      useState: (init) => [typeof init === "function" ? init() : init, () => {}],
+      useEffect() {},
+      useLayoutEffect() {},
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
     },
-    removeEventListener: (type, fn) => {
-      colListeners.get(type)?.delete(fn);
-    },
-  };
-  const baseDispatch = scroller.dispatch.bind(scroller);
-  scroller.dispatch = (type) => {
-    baseDispatch(type);
-    for (const fn of [...(colListeners.get(type) || [])]) fn({ type, target: scroller });
-  };
-  let roCallback = null;
-  const rafQueue = [];
-  const effects = [];
-  const layoutEffects = [];
-  const refs = [];
-  let refCursor = 0;
-  let stateVal = 0;
-  const shellCtx = { fullscreen: true, chatSelected: true, bounds: { width: 1200, height: 800 }, deckTop: 0, chatMinimized: false, labels: {} };
-  const T3ChatColumnShellFn = runInNewContext(
-    shellMatch[0] + "\nT3ChatColumnShell",
-    {
-      T3FloatContext: {},
-      T3_CHAT_FLOAT_ID: "__t3e_main_chat__",
-      T3FloatEdges: [],
-      workspaceFloatFrame: (f) => f,
-      workspaceSnapFrame: (f) => f,
-      chatPillFrame: (f) => f,
-      $: { jsx, jsxs: jsx },
-      Z: {
-        useContext: () => shellCtx,
-        useRef: (init) => {
-          const idx = refCursor++;
-          if (!refs[idx]) refs[idx] = { current: idx === 1 ? mockCol : init };
-          return refs[idx];
-        },
-        useState: (init) => [typeof init === "function" ? init() : stateVal, (v) => { stateVal = typeof v === "function" ? v(stateVal) : v; }],
-        useEffect: (fn) => effects.push(fn),
-        useLayoutEffect: (fn) => layoutEffects.push(fn),
-      },
-      ResizeObserver: class {
-        constructor(cb) { roCallback = cb; }
-        observe() {}
-        disconnect() { roCallback = null; }
-      },
-      requestAnimationFrame: (cb) => { rafQueue.push(cb); return rafQueue.length; },
-      cancelAnimationFrame: () => {},
-      clearTimeout,
-      setTimeout,
-    }
-  );
-  const effectCleanups = [];
-  const renderShell = () => {
-    while (effectCleanups.length) {
-      const cleanup = effectCleanups.pop();
-      if (typeof cleanup === "function") cleanup();
-    }
-    refCursor = 0;
-    effects.length = 0;
-    layoutEffects.length = 0;
-    T3ChatColumnShellFn({ className: "chat", maximizedAway: false, workState: "idle", children: null });
-    for (const fn of layoutEffects) effectCleanups.push(fn());
-    for (const fn of effects) effectCleanups.push(fn());
-  };
-  renderShell(); // mount in expanded fullscreen
-  shellCtx.chatSelected = false;
-  shellCtx.chatFloat = { entry: { id: "__t3e_main_chat__", frame: { x: 700, y: 200, width: 432, height: 580 } }, level: 1 };
-  scroller.clientWidth = 432;
-  scroller.clientHeight = 580;
-  renderShell(); // switch to floating mini-chat while at bottom
-  assert.equal(colAttrs.get("data-t3e-chat-settling"), "true");
-  scroller.scrollTo({ top: 7000, behavior: "smooth" });
-  assert.equal(protoScrollCalls.at(-1).behavior, "instant", "Transition scrollTo must suppress CSS smooth animation");
-  scroller.scrollHeight = 8000;
-  roCallback?.();
-  assert.equal(scroller.scrollTop, 7420, "ResizeObserver reflow must pin mini-chat immediately to bottom");
-  while (rafQueue.length) rafQueue.shift()();
-  assert.equal(colAttrs.has("data-t3e-chat-settling"), false, "Settling attribute must clear after consecutive stable frames");
-
-  // Scrolled up user must NOT be pulled to bottom on switch
-  scroller.scrollTop = 1200;
-  scroller.dispatch("scroll");
-  shellCtx.chatSelected = true;
-  shellCtx.chatFloat = null;
-  renderShell();
-  assert.equal(colAttrs.has("data-t3e-chat-settling"), false);
-  assert.equal(scroller.scrollTop, 1200, "Non-bottom user scroll offset must be preserved");
-}
-
-function verifyTabDrag(asar) {
-  if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
-  const patch = workspaceFloatingPanels.tabBarPatch;
-  const code = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
-  const anchor = "\nfunction tabDroppedOutside(";
-  const index = code.indexOf(anchor);
-  assert(index >= 0);
-  const window = new EventTarget();
-  const createDrag = runInNewContext(code.slice(index) + "\nT3TrackTabDrag", {
-    Q: { useRef: () => ({ current: null }), useMemo: (create) => create(), useEffect() {} },
-    window,
+    jsx: (type, props) => ({ type, props: props || {} }),
+    jsxs: (type, props) => ({ type, props: props || {} }),
+    PanelShell: "MockPanelShell",
+    useStableCallback: (fn) => fn,
+    useI18n: () => (s) => s,
+    rightPanelStore: { getState: () => ({}), subscribe: () => () => {} },
+    getPanelState: () => ({ open: true, surfaces: [], activeSurfaceId: null }),
   });
-  const bar = {
-    getBoundingClientRect: () => ({ top: 32, bottom: 64 }),
-    toggleAttribute() {},
-    removeAttribute() {},
-  };
-  const surface = { id: "files" };
-  const detachments = [];
-  const drag = createDrag({ surfaces: [surface], enhancerFloatTab: (tab) => detachments.push(tab) });
-  const start = { activatorEvent: { pointerId: 1, clientX: 40, clientY: 48, target: { closest: () => bar } } };
-  const end = { active: { id: surface.id } };
-  const move = (type, clientY, pointerId = 1) => window.dispatchEvent(Object.assign(new Event(type), { pointerId, clientX: 40, clientY }));
-  drag.start(start);
-  move("pointerup", 49);
-  assert.equal(drag.finish(end), false, "Horizontal dragging must fall through to native reordering");
-  drag.start(start);
-  move("pointermove", 100);
-  drag.cancel();
-  assert.equal(drag.finish(end), false);
-  drag.start(start);
-  move("pointermove", 100);
-  window.dispatchEvent(new Event("pointercancel"));
-  assert.equal(drag.finish(end), false, "pointercancel must abort tab tear-off");
-  drag.start(start);
-  move("pointermove", 100);
-  window.dispatchEvent(new Event("blur"));
-  assert.equal(drag.finish(end), false, "window blur must abort tab tear-off");
-  drag.start(start);
-  move("pointermove", 100, 2);
-  assert.equal(drag.finish(end), false, "A second pointer must not tear off the tab");
-  drag.start(start);
-  move("pointerup", 100);
-  assert.equal(drag.finish(end), true);
-  assert.deepEqual(detachments, [surface]);
-}
-
-function verifyNativePreviewPosition(asar) {
-  if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
-  const patch = workspaceFloatingPanels;
-  const source = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
-  const nativeSurface = source.match(/function eO\(e\)\{[\s\S]+?(?=function tO\()/);
-  const syncPreview = source.match(/^function t3SyncNativePreview\(container\) \{[\s\S]+?^\}/m);
-  const movePreview = source.match(/^const t3PanelMovesPending = new WeakSet\(\);[\s\S]+?(?=^function t3SyncNativePreview)/m);
-  assert(nativeSurface && syncPreview && movePreview, "Missing preview position sync in patched archive");
-  const reports = [];
-  const fits = [];
-  const window = new EventTarget();
-  const pendingFrames = [];
-  const [render, sync, movePanelHost] = runInNewContext(
-    nativeSurface[0] + "\n" + syncPreview[0] + "\n" + movePreview[0] + "\n[eO, t3SyncNativePreview, t3MovePanelHost]", {
-    Q: { c: (size) => Array(size).fill(Symbol.for("react.memo_cache_sentinel")) },
-    Z: { useRef: (value) => ({ current: value }), useLayoutEffect() {} },
-    $: { jsx: (_type, props) => props },
-    Gd: (_tabId, fit) => {
-      fits.push(fit);
-      return { present: (rect, visible, cornerRadius, zIndex) => (reports.push({ rect, visible, cornerRadius, zIndex }), true), release() {} };
-    },
-    sx: () => () => {},
-    t3BrowserLayoutMode: workspaceFloatingPanels.t3BrowserLayoutMode,
-    document: { querySelectorAll: () => [] },
-    requestAnimationFrame: (callback) => pendingFrames.push(callback),
-    Event,
-    window
+  const v14ShellEl = shellRuntime.T3WorkspacePanelShell({
+    ref: shellRef,
+    sheet: false,
+    selectionScope: "env:thread-1",
+    onActivate: (surface, extend) => shellCalls.activate.push([surface.id, extend]),
+    onMoveSurfaces: (ids, target) => shellCalls.moveMany.push([ids, target]),
+    onCloseSelectedSurfaces: (ids) => shellCalls.closeMany.push(ids),
   });
-  let bounds = { x: 10, y: 25, width: 440, height: 320 };
-  let floatHost = null;
-  const viewport = Object.assign(new EventTarget(), {
-    getBoundingClientRect: () => bounds,
-    closest: (sel) => (sel === ".t3e-floating-window" ? floatHost : null)
-  });
-  const frame = { querySelectorAll: () => [viewport] };
-  const cleanup = render({ tabId: "browser-1", visible: true }).ref(viewport);
-  assert.equal(reports.length, 1);
-  assert.equal(reports[0].zIndex, 30);
-  bounds = { ...bounds, x: 150, y: 80 };
-  floatHost = { style: { zIndex: "33" }, getAttribute: () => "preview" };
-  sync(frame);
-  assert.equal(reports.length, 2);
-  assert.equal(reports[1].rect.x, 150);
-  assert.equal(reports[1].rect.y, 80);
-  assert.equal(reports[1].rect.width, 440);
-  assert.equal(reports[1].rect.height, 320);
-  assert.equal(reports[1].zIndex, 34);
-  assert.deepEqual(fits, [false, "responsive"]);
-  bounds = { ...bounds, width: 312, height: 216 };
-  sync(frame);
-  assert.equal(reports.at(-1).rect.width, 312);
-  assert.deepEqual(fits, [false, "responsive"]);
-  floatHost = null;
-  bounds = { ...bounds, width: 0, height: 0 };
-  sync(frame);
-  assert.equal(reports.at(-1).visible, false);
-  assert.deepEqual(fits, [false, "responsive"]);
-  bounds = { x: 10, y: 25, width: 440, height: 320 };
-  sync(frame);
-  assert.deepEqual(fits, [false, "responsive", false]);
-  assert.equal(reports.at(-1).zIndex, 30);
-  const host = { isConnected: true, parentElement: null, querySelectorAll: () => [viewport] };
-  const makeSlot = (x) => ({ appendChild(panel) {
-    panel.parentElement = this;
-    bounds = { ...bounds, x };
-  } });
-  movePanelHost(host, makeSlot(70));
-  movePanelHost(host, makeSlot(120));
-  assert.equal(pendingFrames.length, 1, "Multiple panel moves in one frame share one layout notification");
-  assert.equal(reports.length, 5, "The native preview waits for the final layout");
-  pendingFrames.shift()();
-  assert.equal(reports.length, 6);
-  assert.equal(reports.at(-1).rect.x, 120);
-  cleanup();
-  sync(frame);
-  assert.equal(reports.length, 6);
-  assert.equal(workspaceFloatingPanels.t3BrowserLayoutMode(viewport, true), true);
-}
-
-function verifyResponsiveBrowserLayout(asar) {
-  const patch = workspaceFloatingPanels.responsivePreviewPatch;
-  const main = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
-  const storeMatch = main.match(/([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)\(\)\(e=>\(\{activityByTabId:[\s\S]+?function\s+([A-Za-z_$][\w$]*)\(e,t=!1\)\{let n=Symbol\(`browser-surface:\$\{e\}`\)[\s\S]+?\}\}\}(?=var\s+[A-Za-z_$][\w$]*=)/);
-  const layoutMode = main.match(/const T3ResponsiveViewport=[^;]+;/);
-  const layoutSelectorMatch = main.match(/([A-Za-z_$][\w$]*)=e=>\{let t=e\.byTabId\[([A-Za-z_$][\w$]*)\];return\{content:[^}]+\}\}/);
-  const layoutOverrideMatch = main.match(/if\(([A-Za-z_$][\w$]*)\.responsive\)([A-Za-z_$][\w$]*)=T3ResponsiveViewport;/);
-  const overlayAnchor = main.indexOf("responsive:t3Responsive=!1,");
-  const overlayStyleFn = overlayAnchor >= 0 ? createPatchContext(null, null, main).findEnclosingFunction(overlayAnchor) : null;
-  assert(storeMatch && layoutMode && layoutSelectorMatch && layoutOverrideMatch && overlayStyleFn, "Missing responsive browser viewport or corner clipping wiring");
-  const [, storeVar, createStoreFn, claimFn] = storeMatch;
-  const [, selFn, tabVar] = layoutSelectorMatch;
-  const [, selVar, vpVar] = layoutOverrideMatch;
-  assert(main.includes(`cornerRadius:${selVar}.cornerRadius,responsive:${selVar}.responsive,zIndex:${selVar}.zIndex`), "Webview host must pass responsive flag to overlay style helper");
-  const hiddenConst = overlayStyleFn.source.match(/\{left:([A-Za-z_$][\w$]*),top:\1,/)?.[1];
-  const rectEqFn = storeMatch[0].match(/&&([A-Za-z_$][\w$]*)\([A-Za-z_$][\w$]*\.rect,[A-Za-z_$][\w$]*\)/)?.[1];
-  assert(hiddenConst && rectEqFn, "Missing hiddenConst or rectEqFn in responsive browser layout test");
-  const computeOverlayStyle = runInNewContext(`(${overlayStyleFn.source})`, { [hiddenConst]: -1e5 });
-  const floatingStyle = computeOverlayStyle({ active: true, cornerRadius: 13, responsive: true, rect: { x: 10, y: 20, width: 400, height: 420 }, hiddenSize: { width: 400, height: 420 }, renderingActive: true, zIndex: 34 });
-  assert.equal(floatingStyle.borderRadius, undefined, "Responsive floating browser should only round bottom corners, not top corners below the toolbar");
-  assert.equal(floatingStyle.borderBottomLeftRadius, 13);
-  assert.equal(floatingStyle.borderBottomRightRadius, 13);
-  assert.equal(floatingStyle.clipPath, "inset(0 round 0 0 13px 13px)");
-  const pipStyle = computeOverlayStyle({ active: true, cornerRadius: 12, responsive: false, rect: { x: 10, y: 20, width: 320, height: 200 }, hiddenSize: { width: 320, height: 200 }, renderingActive: true, zIndex: 48 });
-  assert.equal(pipStyle.borderRadius, 12);
-  const defaults = findUniqueEntry(asar, /\/browserDefaults-[\w-]+\.js$/, "browser layout").content.toString("utf8");
-  const layout = defaults.match(/function\s+([A-Za-z_$][\w$]*)\(e,t,n=1\)\{let r=Math\.max\(1,Math\.round\(e\.width\)\)[\s\S]+?fillsPanel:!1\}\}/);
-  assert(layout, "Missing native browser viewport calculation");
-  const layoutFnName = layout[1];
-  const zoomFnName = layout[0].match(/let\s+[A-Za-z_$][\w$]*=([A-Za-z_$][\w$]*)\(n\),/)?.[1];
-  assert(zoomFnName, "Missing zoom helper in browserDefaults layout calculation");
-  const rectGetterFn = layoutSelectorMatch[0].match(/rect:([A-Za-z_$][\w$]*)\(/)?.[1];
-  const { claim, state, viewportFor, size } = runInNewContext(
-    "let " + storeMatch[0] + "\n" + layoutMode[0] + "\n" + layout[0] + `
-    ({
-      claim: ${claimFn},
-      state: ${storeVar}.getState,
-      viewportFor(${tabVar}, ${vpVar}) {
-        let ${selFn};
-        ${layoutSelectorMatch[0]};
-        const ${selVar} = ${selFn}(${storeVar}.getState());
-        ${layoutOverrideMatch[0]}
-        return ${vpVar};
-      },
-      size: ${layoutFnName}
-    })`, {
-      [createStoreFn]: () => (init) => {
-        let state = init((update) => { state = { ...state, ...update(state) }; });
-        return { getState: () => state };
-      },
-      [rectEqFn]: (a, b) => JSON.stringify(a) === JSON.stringify(b),
-      [zoomFnName]: (zoom) => zoom,
-      ...(rectGetterFn ? { [rectGetterFn]: (byTabId, id) => byTabId?.[id]?.rect ?? null } : {}),
-    }
-  );
-  const tab = "browser";
-  const dockedViewport = { _tag: "fixed", width: 1200, height: 1000 };
-  const content = { width: 1200, height: 1000 };
-  state().presentContent(tab, content);
-  const floating = claim(tab, "responsive");
-  assert.equal(state().byTabId[tab].fittedSourceContent, null);
-  assert.equal(zoomedCanvas(338, 205).viewportWidth, 338);
-  assert.equal(zoomedCanvas(500, 205).viewportWidth, 500);
-  assert.equal(zoomedCanvas(338, 205).viewportHeight, 205);
-  assert.equal(zoomedCanvas(338, 205).viewportScale, 1);
-  floating.release();
-  assert.equal(viewportFor(tab, dockedViewport), dockedViewport);
-  const miniPlayer = claim(tab, true);
-  assert.equal(state().byTabId[tab].fittedSourceContent, content);
-  assert.equal(viewportFor(tab, dockedViewport), dockedViewport);
-  miniPlayer.release();
-
-  function zoomedCanvas(width, height) {
-    return size({ width, height }, viewportFor(tab, dockedViewport), 1);
+  assert.equal(v14ShellEl.props.ref, shellRef, "T3WorkspacePanelShell must forward ref (rightPanelTabsRef)");
+  assert.equal(v14ShellEl.props.selectionScope, "env:thread-1", "T3WorkspacePanelShell must forward selectionScope");
+  assert.equal(typeof v14ShellEl.props.onMoveSurfaces, "function", "T3WorkspacePanelShell must forward onMoveSurfaces so tab dragging stays enabled");
+  assert.equal(typeof v14ShellEl.props.onCloseSelectedSurfaces, "function", "T3WorkspacePanelShell must forward onCloseSelectedSurfaces");
+  assert.equal(v14ShellEl.props.onMoveSurface, undefined, "Absent legacy onMoveSurface must remain undefined");
+  v14ShellEl.props.onMoveSurfaces(["s1", "s2"], "s2");
+  v14ShellEl.props.onCloseSelectedSurfaces(["s1"]);
+  v14ShellEl.props.onActivate({ id: "s2" }, true);
+  assert.deepEqual(shellCalls.moveMany, [[["s1", "s2"], "s2"]]);
+  assert.deepEqual(shellCalls.closeMany, [["s1"]]);
+  assert.deepEqual(shellCalls.activate, [["s2", true]]);
+  const readOnlyShellEl = shellRuntime.T3WorkspacePanelShell({ sheet: false, onActivate: () => {} });
+  assert.equal(readOnlyShellEl.props.onMoveSurfaces, undefined, "Absent onMoveSurfaces must not synthesize a truthy callback");
+  assert.equal(readOnlyShellEl.props.onCloseSelectedSurfaces, undefined, "Absent onCloseSelectedSurfaces must not synthesize a truthy callback");
+  assert.equal("ref" in readOnlyShellEl.props, false, "Absent ref must be omitted");
+  assert.equal("selectionScope" in readOnlyShellEl.props, false, "Absent selectionScope must be omitted");
+  assert.match(tabHost.text, /onActivate:\(surface,\.\.\.t3Rest\)=>\{[^}]*\(surface,\.\.\.t3Rest\)\}/,
+    "Tab strip onActivate wrapper must preserve extra arguments such as extendSelection");
+  if (host.text.includes("browserAutoShowFloatingPreview")) {
+    assert.match(
+      host.text,
+      /let [\w$]+=[\w$]+\([\w$]+\);[\w$]+\?\.kind===`device`&&[\w$]+\([\w$]+,[\w$]+,\{autoShowFloatingPreview:/,
+      "Closing the right panel in v0.1.14+ must suppress auto mini-player for browser previews while keeping device previews"
+    );
   }
 }
+
+function verifyFloatingPanelPortal(asar) { return verifyExternalFloatingRuntime(asar); }
+
+function verifyWorkspaceToolbar(asar) { return verifyExternalFloatingRuntime(asar); }
+
+function verifyTabDrag(asar) { return verifyExternalFloatingRuntime(asar); }
+
+function verifyNativePreviewPosition(asar) { return verifyExternalFloatingRuntime(asar); }
+
+function verifyResponsiveBrowserLayout(asar) { return verifyExternalFloatingRuntime(asar); }
 
 function verifyInlineEditDetail(asar) {
-  const code = findUniqueEntry(asar, inlineFileDiff.targetRegex, inlineFileDiff.id).content.toString("utf8");
+  const code = findPatchTarget(asar, inlineFileDiff).content.toString("utf8");
   const inspMatch = code.match(/([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*)\.projectedItem,\s*\3\.environmentId/);
   assert(inspMatch, "Missing timeline detail hook call");
   const detailHookName = inspMatch[2];
@@ -1784,7 +1259,8 @@ function verifyInlineEditDetail(asar) {
   assert(detailHookFn, "Missing timeline detail hook body");
   assert.match(code, /createInlineDiffRuntime\(\{\s*React:\s*[\w$]+,\s*jsx:\s*[\w$]+\.jsx,\s*jsxs:\s*[\w$]+\.jsxs,\s*resolveRelPath:\s*[\w$]+,\s*useCheckpointSummaries:/, "Missing inline diff runtime bridge");
   assert.match(code, /T3FileChangeRowLabelMemo,\{projectedItem:[\w$]+\.projectedItem,workspaceRoot:[\w$]+,cwd:[\w$]+\.markdownCwd,environmentId:[\w$]+\.activeThreadEnvironmentId,source:[\w$]+\.turnItemSource,expanded:[\w$]+\}/);
-  assert.match(code, /onInitialOutputReady\);if\([\w$]+\.type===`file_change`\)return\(0,[\w$]+\.jsx\)\(T3InlineFileDiffCardMemo/);
+  assert(/(?:onInitialOutputReady\)|[\w$]+=[\w$]+\.item);if\(([\w$]+)\.type===\x60file_change\x60\)return\(0,[\w$]+\.jsx\)\(T3InlineFileDiffCardMemo,\{item:\1,projectedItem:/.test(code),
+    "The file-change inspector must render the inline diff card");
 
   const summary = { type: "file_change", fileName: "README.md", updatedAt: "r1" };
   const projected = { sourceThreadId: "source-thread", sourceItemId: "edit-1", item: summary };
@@ -2001,7 +1477,7 @@ function verifyInlineEditDetail(asar) {
   );
 
   // Verify DiffPanel sideRevealPatch for single-file, multi-file, and blank tool-call -> turn/unstaged fallback
-  const diffPanel = findUniqueEntry(asar, inlineFileDiff.sideRevealPatch.targetRegex, inlineFileDiff.id + "-side").content.toString("utf8");
+  const diffPanel = findPatchTarget(asar, inlineFileDiff.sideRevealPatch).content.toString("utf8");
   assert.match(diffPanel, /createSideRevealHelpers\(\{\s*extractToolPatch:\s*[\w$]+,\s*parsePatch:\s*[\w$]+,\s*getFileName:\s*[\w$]+,?\s*\}\)/, "Missing side-reveal runtime bridge");
   const revealMatch = diffPanel.match(
     /\/\* T3_INLINE_FILE_DIFF_SIDE_REVEAL_V\d+ \*\/let t3RawZ=[A-Za-z_$][\w$]*,t3Fb=[\s\S]*?(let [A-Za-z_$][\w$]*=([A-Za-z_$][\w$]*)\.kind===`turn`\?\2\.turnId:t3Fb\?\.turnId\?\?null,[^;]+),[A-Za-z_$][\w$]*;[\s\S]*?(if\(([A-Za-z_$][\w$]*)\|\|t3RawZ\?\.revealRequestId\)\4=t3ResolveRevealPath\(\4,([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),!t3GitMode&&Boolean\(t3RawZ\?\.revealRequestId\)\);)[\s\S]*?(([A-Za-z_$][\w$]*)=e=>\{let t=([A-Za-z_$][\w$]*)\(e\);return!([A-Za-z_$][\w$]*)\|\|t===\4\|\|!([A-Za-z_$][\w$]*)\(t\)\})[\s\S]*?(([A-Za-z_$][\w$]*)\.current!==e&&([A-Za-z_$][\w$]*)\(\4\)&&\(\14\.current=e\))/
@@ -2010,6 +1486,8 @@ function verifyInlineEditDetail(asar) {
   const [, selDecl, bVar, revealStmt, vrVar, filesVar, rowsVar, rootVar, filterAssign, filterVar, getFileNameVar, hideFlagVar, isTestVar, scrollStmt, lastRevealRefVar, revealFnVar] = revealMatch;
   const yrVar = selDecl.match(/,([A-Za-z_$][\w$]*)=t3RawZ\?\.revealRequestId\?\?/)?.[1];
   assert(yrVar, "Missing revealRequestId variable in DiffPanel selection");
+  const selection = selDecl.match(/^.+?\.revealRequestId:0\)/)?.[0];
+  assert(selection, "Missing end of the DiffPanel reveal selection");
   const fallbackFns = loadRuntimeModule("inline-diff-ui").exports.createSideRevealHelpers({
     extractToolPatch: (cn) => ({ patch: cn.diffStr, truncated: Boolean(cn.truncated) }),
     parsePatch: (patch) => {
@@ -2058,7 +1536,7 @@ function verifyInlineEditDetail(asar) {
       const ${rootVar} = "C:/repo";
       const ${filesVar} = ${rowsVar}.map(({ fileDiff }) => fileDiff);
       const t3Fb = null;
-      ${selDecl};
+      ${selection};
       ${revealStmt}
       let ${filterAssign};
       const e = JSON.stringify([__scopeK, ${vrVar}, ${yrVar}]);
@@ -2112,7 +1590,7 @@ function verifyInlineEditDetail(asar) {
   assert.deepEqual(uncollapsed, ["k2", "k1"]);
 
   // Verify background review.* RPCs (review.getDiffPreview etc.) do not trigger the 15s slow-request warning toast
-  const rtCode = findPatchTarget(asar, inlineFileDiff.quietReviewToastPatch, ALL_PATCHES).content.toString("utf8");
+  const rtCode = findPatchTarget(asar, inlineFileDiff.quietReviewToastPatch).content.toString("utf8");
   const filterMatch = rtCode.match(/function\s+([A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*)\)\{\/\* T3_QUIET_REVIEW_SLOW_TOAST_V1 \*\/[^}]+&&!([A-Za-z_$][\w$]*)\.has\(\2\)\}/);
   assert(filterMatch, "Missing quietReviewToastPatch filter in runtime bundle");
   const [, quietFnName, , quietSetName] = filterMatch;
@@ -2129,7 +1607,7 @@ function verifyInlineEditDetail(asar) {
 function verifyLauncherAddress(asar) {
   if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
   const patch = workspaceFloatingPanels;
-  const chat = findUniqueEntry(asar, patch.targetRegex, patch.id).content.toString("utf8");
+  const chat = findPatchTarget(asar, patch).content.toString("utf8");
   const openAddress = chat.match(/^function T3NavigateBrowser\([\s\S]+?^\}/m);
   const previewImport = chat.match(/o as T3ResolveBrowserAddress,s as T3BrowserSearchTemplate\}from"\.\/([^"]+)"/);
   assert(openAddress && previewImport, "The launcher must reuse the browser address bar resolver");
@@ -2168,7 +1646,7 @@ function findNodes(node, pred, out = []) {
 }
 
 function verifyUsageRingsUX(asar) {
-  const chat = findUniqueEntry(asar, usageRings.targetRegex, usageRings.id).content.toString("utf8");
+  const chat = findPatchTarget(asar, usageRings).content.toString("utf8");
   assert.match(chat, /T3ComposerCtxProvider,\{canAttach:[\w$]+,/);
   assert.match(chat, /T3ComposerQuotaRingMemo,\{providerInstanceId:[\w$]+,activeModel:[\w$]+\}/);
   assert.match(chat, /T3RingsCtxProvider,\{threadRef:[\w$]+,providerInstanceId:[\w$]+,/);
@@ -2183,7 +1661,7 @@ function verifyUsageRingsUX(asar) {
   // silently turns into `undefined` (or a wrong host export) only inside the user's app.
   const bridgeMatch = chat.match(/\} = createUsageRingsRuntime\(\{([\s\S]*?)\n\}\);/);
   assert(bridgeMatch, "Missing usage-rings runtime bridge in patched ThreadRouteView bundle");
-  const bridgeBindings = Object.fromEntries([...bridgeMatch[1].matchAll(/^\s*([\w$]+):\s*([\w$.]+),?$/gm)].map((m) => [m[1], m[2]]));
+  const bridgeBindings = Object.fromEntries([...bridgeMatch[1].matchAll(/^\s*([\w$]+):\s*(.+?),?$/gm)].map((m) => [m[1], m[2]]));
   const hostDestructure = runtimeSource.match(/export function createUsageRingsRuntime\(host\) \{\s*const \{([\s\S]*?)\} = host;/);
   assert(hostDestructure, "Could not read the usage-rings host contract");
   const hostKeys = hostDestructure[1].split(",").map((s) => s.trim()).filter((s) => s && !s.includes("="));
@@ -2225,10 +1703,52 @@ function verifyUsageRingsUX(asar) {
     const exp = parseExports(chunkText).find((e) => e.exported === spec.imported);
     return exp ? getTopLevelDeclSource(chunkText, exp.local) : "";
   };
-  const i18nDecl = resolveUtilsDecl(bridgeBindings.useI18n, "useI18n");
-  assert(i18nDecl.includes("$_source"), "useI18n must resolve to the M(...) message decoder containing $_source");
-  const fmtMsgDecl = resolveUtilsDecl(bridgeBindings.useFormatMessage, "useFormatMessage");
-  assert(fmtMsgDecl.includes("ICU") && !fmtMsgDecl.includes("$_source"), "useFormatMessage must resolve to the plain ICU formatter");
+  if (chat.includes("$_tree:")) {
+    assert.match(bridgeBindings.useI18n, /^[A-Za-z_$][\w$]*$/, "useI18n must bind directly to the native useMessages hook, not a useGT wrapper");
+    const gtHook = bridgeBindings.useFormatMessage.match(/const translate = ([\w$]+)\(\)/)?.[1];
+    assert(gtHook, "useFormatMessage must wrap the native useGT hook");
+    assert.notEqual(bridgeBindings.useI18n, gtHook, "useI18n (useMessages) and useFormatMessage (useGT) must bind to distinct gt-react hooks");
+    assert(resolveUtilsDecl(bridgeBindings.useI18n, "useI18n").includes("getLocale:"), "useI18n must resolve to a native gt-react hook");
+    assert(resolveUtilsDecl(gtHook, "useFormatMessage").includes("getLocale:"), "useFormatMessage must resolve to a native gt-react hook");
+    const paceUse = chat.match(new RegExp(`([A-Za-z_$][\\w$]*)\\(${bridgeBindings.paceLabels.replaceAll("$", "\\$")}\\[[A-Za-z_$][\\w$]*\\]\\)`));
+    assert(paceUse, "Expected native paceLabels translation call in ThreadRouteView");
+    const paceFn = findEnclosingFunction(chat, paceUse.index);
+    const nativeUseMessages = paceFn?.source.match(new RegExp(`(?:,|let\\s)${paceUse[1].replaceAll("$", "\\$")}=([A-Za-z_$][\\w$]*)\\(\\)`))?.[1];
+    assert.equal(bridgeBindings.useI18n, nativeUseMessages, "useI18n must match the exact useMessages hook passed to paceLabels/formatDuration");
+    const formatCall = (text, values) => JSON.parse(JSON.stringify(runInNewContext(bridgeBindings.useFormatMessage, {
+      [gtHook]: () => (message, params) => ({ message, params }),
+    })()(text, values)));
+    const zhRec = asar.entries.find((e) => /\/zh-[\w-]+\.js$/.test(e.key));
+    const zhCatalog = zhRec ? entryText(asar, zhRec) : null;
+    for (const [text, values] of [
+      ["Usage limits"],
+      ["Context window"],
+      ["Unavailable"],
+      ["Open usage"],
+      ["Limits", { $context: "usage limits row label" }],
+      ["Context", { $context: "context window row label" }],
+      ["Resets in {duration} · {time}", { duration: "5m", time: "12:00" }],
+      ["{label}: {left}% left", { label: "5h", left: 80 }],
+      ["{timeLeft}% of the window left", { timeLeft: 40 }],
+    ]) {
+      const res = formatCall(text, values);
+      assert.match(res.message.$_hash || "", /^[0-9a-f]{16}$/, `Compiled usage-rings message "${text}" must preserve its host $_hash`);
+      if (zhCatalog) assert(zhCatalog.includes(res.message.$_hash), `Compiled usage-rings $_hash ${res.message.$_hash} for "${text}" must exist in zh catalog`);
+    }
+    assert.deepEqual(formatCall("Resets in {duration}", { duration: "5m" }), {
+      message: { $_tree: ["Resets in ", ["duration"]] },
+      params: { duration: "5m" },
+    });
+    assert.deepEqual(formatCall("Plain fallback", null), {
+      message: { $_tree: "Plain fallback" },
+      params: {},
+    });
+  } else {
+    const i18nDecl = resolveUtilsDecl(bridgeBindings.useI18n, "useI18n");
+    assert(i18nDecl.includes("$_source"), "useI18n must resolve to the M(...) message decoder containing $_source");
+    const fmtMsgDecl = resolveUtilsDecl(bridgeBindings.useFormatMessage, "useFormatMessage");
+    assert(fmtMsgDecl.includes("ICU") && !fmtMsgDecl.includes("$_source"), "useFormatMessage must resolve to the plain ICU formatter");
+  }
   // Regression #9: useStore must match the exact host hook reading canAttachEnvSelector (e.g. Effect-Atom useAtomValue),
   // never Zustand's 2-argument useStore(storeApi, selector) which crashes with "e.getState is not a function" on '+' click.
   const hostCanAttachCall = chat.match(
@@ -3799,9 +3319,88 @@ function verifyLinuxSupport(patchedAsarPath) {
   }
 }
 
+function verify014Contracts(verifiedAsar) {
+  const runtimeText = (prefix) => {
+    const rec = verifiedAsar.entries.find((e) => new RegExp(`/t3e-${prefix}-[0-9a-f]{8}\\.js$`).test(e.key));
+    assert(rec, `Missing ${prefix} runtime asset in patched ASAR`);
+    return entryText(verifiedAsar, rec);
+  };
+
+  // usage-rings: 0.1.14 quota model, ultracode toggle, machine-load rings, and jsx(runtime) hygiene.
+  const usage = runtimeText("usage-rings-ui");
+  assert(
+    usage.includes("resolveAccountLimits(instanceId, providers, sources, now, ctx?.activeModel"),
+    "usage-rings must pass the active model as resolveAccountLimits' 5th argument"
+  );
+  assert(
+    usage.includes('a?.limits?.kind === "pool"'),
+    "usage-rings must fall back to {kind:'pool'} quota windows"
+  );
+  assert(usage.includes("ultracodeToggle") && usage.includes("t3e-ultracode-toggle"), "usage-rings must render 0.1.14 ultracodeToggle");
+  assert(usage.includes("T3DetailsMachineLoadRings"), "usage-rings must keep the machine-load ring card");
+  assert(usage.includes("liveHostResources") && usage.includes("formatHostBytes"), "machine-load ring bridge bindings missing");
+  assert(
+    !/jsx\("div",\s*\{\s*className:\s*"flex flex-col gap-1",\s*children:\s*paired\.map/.test(usage),
+    "usage-rings must use jsxs for array children"
+  );
+  assert(
+    !/jsx\("svg",\s*\{[^}]*children:\s*\(T3_GLYPHS/.test(usage),
+    "usage-rings T3Glyph must use jsxs for its path array"
+  );
+
+  // timeline: 0.1.14 anchorKey / single-arg toggle / compiled Tool calls message / five stats imports.
+  const timeline = hostWithRuntime(verifiedAsar, timelineCollapse, "timeline-contract").combined;
+  assert(timeline.includes("anchorKey:_t3eAnchor"), "timeline flat tool group must read the 0.1.14 anchorKey prop");
+  assert(!timeline.includes("disclosureAnchorKey"), "timeline must not keep the removed disclosureAnchorKey prop");
+  assert(
+    timeline.includes("onToggleEntry:(_t3eKey)=>_t3eToggle(_t3eKey)"),
+    "timeline onToggleWorkEntry must use the 0.1.14 single-argument signature"
+  );
+  assert(timeline.includes("ba2e438fdf4bed98"), "timeline 'Tool calls' label must use the gt-react compiled message");
+  for (const key of ["useCheckpointSummaries:", "useCheckpointDiff:", "parseCheckpointDiff:", "reviewQueries:", "useQuery:"]) {
+    assert(timeline.includes(key), `timeline statistics bridge is missing ${key}`);
+  }
+  const reviewImports = timeline.match(/import\{[^}]*as T3ReviewQueries[^}]*\}/g) || [];
+  assert.equal(reviewImports.length, 1, "timeline and inline-file-diff must share exactly one T3ReviewQueries import");
+
+  // floating panels: own labels must not be passed through gt-react as raw English.
+  const floating = runtimeText("floating-panels-ui");
+  assert(floating.includes('case "files": return tr.files;'), "floating getTitle must use localized label map");
+  assert(
+    floating.includes("文件") && floating.includes("更改") && floating.includes("终端") && floating.includes("浏览器"),
+    "floating panel titles need Chinese labels"
+  );
+  assert(!/tr\("Files"\)|tr\("Changes"\)|tr\("Terminal"\)|tr\("Browser"\)/.test(floating), "floating titles must not call gt-react with raw English");
+
+  // sidebar: recent searches must be preserved and use the compiled menu labels.
+  const sidebarMain = findPatchTarget(verifiedAsar, sidebarNewChat).content.toString("utf8");
+  assert(sidebarMain.includes("ec7b0cdfbad3781b"), "sidebar recent searches menu label must use the gt-react compiled message");
+  assert(sidebarMain.includes("_t3eRecentNode"), "sidebar must keep the host 'Recent searches' menu");
+  assert(sidebarMain.includes("a0fc44bac27fef26"), "sidebar search placeholder must use the gt-react compiled message");
+  assert(
+    sidebarMain.includes("搜索会话") && sidebarMain.includes("清除搜索") && sidebarMain.includes("最近搜索"),
+    "sidebar must keep Simplified Chinese fallbacks for search, clear and recent searches"
+  );
+
+  // new-chat-layout: no <T> wrapper around an already translated fallback.
+  const chat = hostWithRuntime(verifiedAsar, newChatLayout, "chat-contract").combined;
+  assert(!/children:\s*\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\([A-Za-z_$][\w$]*,\s*\{\s*children:\s*isZh\s*\?\s*"未找到匹配的项目/.test(chat), "new-chat-layout must not wrap the translated empty state in a second <T>");
+
+  // theme: 0.1.14 adapters and slider-driven font scale.
+  const theme = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "themes", "chatgpt-app.json"), "utf8"));
+  const css = theme.css;
+  assert(!/font-size:\s*\d+\.\d+px/.test(css), "theme must not use fractional px font sizes");
+  assert(css.includes("font-size: 0.8125rem"), "theme font sizes must use a rem scale");
+  assert(css.includes('[data-v2-item-type] > div:nth-child(2):empty'), "theme must hide 0.1.14 WorkRow empty containers");
+  assert(css.includes('data-testid="sidebar-draft-row"'), "theme must style 0.1.14 sidebar draft rows");
+  assert(css.includes('data-testid="sidebar-row-folder"'), "theme must style 0.1.14 sidebar folder rows");
+  assert(!/Cascadia Mono/.test(css), "theme mono stack must not put Cascadia Mono ahead of the host stack");
+  assert.equal((css.match(/{/g) || []).length, (css.match(/}/g) || []).length, "theme CSS braces must balance");
+}
+
 function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   // 1) Verify no-telemetry across all 4 targets
-  const rl = findUniqueEntry(verifiedAsar, noTelemetry.targetRegex, noTelemetry.id).content.toString("utf8");
+  const rl = findPatchTarget(verifiedAsar, noTelemetry).content.toString("utf8");
   assert(rl.includes(noTelemetry.marker), "Missing T3_NO_TELEMETRY_V1 marker in runtimeLayer");
   assert(!rl.includes('enabled: Boolean$1("T3CODE_TELEMETRY_ENABLED").pipe(option)'));
   assert(rl.includes('enabled: Boolean$1("T3CODE_TELEMETRY_ENABLED").pipe(withDefault(false))'));
@@ -3850,18 +3449,19 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   assert.equal(svc.recordOwners([], "server")._tag, "Void");
 
   // Relay tracing disabled
-  const mer = findUniqueEntry(verifiedAsar, noTelemetry.relayPatch.targetRegex, noTelemetry.relayPatch.id).content.toString("utf8");
+  const mer = findPatchTarget(verifiedAsar, noTelemetry.relayPatch).content.toString("utf8");
   assert(mer.includes("/* T3_NO_TELEMETRY_RELAY_V1 */\nconst isRelayTracingEnabled = () => false;"));
 
   // Client Axiom exporter disabled
-  const utils = findPatchTarget(verifiedAsar, noTelemetry.clientPatch, ALL_PATCHES).content.toString("utf8");
+  const utils = findPatchTarget(verifiedAsar, noTelemetry.clientPatch).content.toString("utf8");
   assert.match(utils, /function\s+[\w$]+\(\)\{\/\* T3_NO_TELEMETRY_CLIENT_V1 \*\/return\s+[\w$]+\([\w$]+,[\w$]+\(\)\)\}/);
   assert(!utils.includes("headers:{Authorization:`Bearer ${e.tracesToken}`"), "Axiom OTLP exporter body must be stripped");
 
   // Settings UI privacy description updated
-  const sp = findUniqueEntry(verifiedAsar, noTelemetry.uiPatch.targetRegex, noTelemetry.uiPatch.id).content.toString("utf8");
+  const sp = findPatchTarget(verifiedAsar, noTelemetry.uiPatch).content.toString("utf8");
   assert(sp.includes(noTelemetry.uiPatch.marker));
   assert(!sp.includes("including the anonymous usage data T3 Code collects"));
+  assert(!sp.includes("including the pseudonymous product usage data T3 Code collects"));
 
   // 2) Verify packs & presets resolution
   assert.equal(PACKS.length, 5);
@@ -3903,8 +3503,9 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   assert.throws(() => resolveInstallPlan(ALL_PATCHES, { packs: ["theme"], flags: new Set(["--theme-only"]) }), /--theme-only/);
 
   // Verify new-chat-layout preserves trailing permissions when usage-rings is NOT applied
-  const baselineChat = findUniqueEntry(baselineAsar, newChatLayout.targetRegex, "chat-base").content.toString("utf8");
-  const layoutWithoutComposer = newChatLayout.apply(baselineChat);
+  const chatEntry = findPatchTarget(baselineAsar, newChatLayout);
+  const baselineChat = chatEntry.content.toString("utf8");
+  const layoutWithoutComposer = newChatLayout.apply(baselineChat, createPatchContext(baselineAsar, chatEntry, baselineChat));
   assert.match(layoutWithoutComposer, /trailing:\(0,[\w$]+\.jsx\)\([\w$]+,\{environmentId:/, "new-chat-layout must preserve trailing permissions when usage-rings is omitted");
 
   // Verify new-chat-layout binds the Combobox trigger (not an outer TooltipTrigger wrapper) to data-draft-project-trigger
@@ -3913,17 +3514,48 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   const traySrc = layoutWithoutComposer.slice(trayStart);
   const trayTriggers = [...traySrc.matchAll(/\(0,\s*[A-Za-z_$][\w$]*\.jsxs?\)\(([A-Za-z_$][\w$]*),\s*\{\s*render:\s*\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\("button",\s*\{[^}]+\}\),\s*"data-draft-project-trigger":\s*""/g)].map((m) => m[1]);
   assert.equal(trayTriggers.length, 2, "T3NewChatTray must render both selected and empty project triggers");
-  const comboboxImportLine = baselineChat.match(/import\{([^}]+)\}from"\.\/combobox-[^"]+"/)?.[1] || "";
+  const imports = parseImports(baselineChat);
+  const nativeTrigger = baselineChat.match(/\(0,[\w$]+\.jsx\)\(([\w$]+),\{render:\(0,[\w$]+\.jsx\)\([\w$]+,\{[^{}]+\}\),"data-draft-project-trigger":/)?.[1];
+  assert(nativeTrigger, "Missing native project trigger binding");
   for (const trig of trayTriggers) {
-    assert(
-      new RegExp(`\\bas\\s+${trig.replaceAll("$", "\\$")}\\b`).test(comboboxImportLine),
-      `T3NewChatTray project trigger (${trig}) must come from the combobox chunk, not a TooltipTrigger wrapper`
-    );
+    assert(imports.some(record => record.specifiers.some(spec => spec.local === trig)),
+      "The project trigger must resolve to an existing host import");
+    assert.equal(trig, nativeTrigger, "The tray must reuse the native project trigger");
+  }
+  if (baselineChat.includes("$_tree:")) {
+    const zhRec = verifiedAsar.entries.find((e) => /\/zh-[\w-]+\.js$/.test(e.key));
+    const zhCatalog = zhRec ? entryText(verifiedAsar, zhRec) : null;
+    for (const label of ["What should we work on?", "Add project", "Auto balance", "Search projects", "Search projects...", "No matching projects."]) {
+      const m = layoutWithoutComposer.match(new RegExp(`\\{"\\$_hash":"([0-9a-f]{16})","\\$_tree":${JSON.stringify(label).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\}`));
+      assert(m, `new-chat-layout compiled message "${label}" must preserve host $_hash`);
+      if (zhCatalog) assert(zhCatalog.includes(m[1]), `new-chat-layout $_hash ${m[1]} for "${label}" must exist in zh catalog`);
+    }
   }
 
-  // Verify sidebar-new-chat guards null/negative activeSearchResultIndex
-  const mainJs = findUniqueEntry(verifiedAsar, sidebarNewChat.targetRegex, sidebarNewChat.id).content.toString("utf8");
-  assert(mainJs.includes('typeof g === "number" && g >= 0 && g < h'));
+  // Verify sidebar-new-chat guards null/negative activeSearchResultIndex, picks the real new-chat icon, and avoids local shadowing
+  const mainJs = findPatchTarget(verifiedAsar, sidebarNewChat).content.toString("utf8");
+  assert(mainJs.includes('typeof _t3eActiveResultIdx === "number" && _t3eActiveResultIdx >= 0 && _t3eActiveResultIdx < _t3eSearchCount'));
+  const sbMarkerIdx = mainJs.indexOf(sidebarNewChat.marker);
+  assert(sbMarkerIdx >= 0, "Missing sidebar-new-chat marker in patched main chunk");
+  const sbSnippet = mainJs.slice(sbMarkerIdx, sbMarkerIdx + 30000);
+  const clearIconUse = sbSnippet.match(/children:\s*\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\(([A-Za-z_$][\w$]*),\s*\{\s*className:\s*"size-3"/);
+  assert(clearIconUse, "Could not locate clearIcon usage in patched sidebar-new-chat");
+  assert(!new RegExp(`:\\s*${clearIconUse[1]}\\b`).test(sbSnippet), `sidebar-new-chat must not shadow clearIcon (${clearIconUse[1]}) with a local destructured binding`);
+  const newChatIconUse = sbSnippet.match(/\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\(([A-Za-z_$][\w$]*),\s*\{\s*className:\s*"t3e-new-chat-icon"/);
+  assert(newChatIconUse, "Could not locate newChatIcon usage in patched sidebar-new-chat");
+  const baselineMainJs = findPatchTarget(baselineAsar, sidebarNewChat).content.toString("utf8");
+  const origNewChatBtn = baselineMainJs.match(/label:[A-Za-z_$][\w$]*,tooltip:[A-Za-z_$][\w$]*,disabled:[A-Za-z_$][\w$]*,onClick:[A-Za-z_$][\w$]*,children:([A-Za-z_$][\w$]*)/);
+  if (origNewChatBtn) {
+    const origChildDef = baselineMainJs.match(new RegExp(`\\b${origNewChatBtn[1]}=\\(0,\\s*[A-Za-z_$][\\w$]*\\.jsx\\)\\(([A-Za-z_$][\\w$]*),\\{\\}\\)`));
+    assert(origChildDef, "Could not resolve original new-chat button icon definition");
+    assert.equal(newChatIconUse[1], origChildDef[1], "sidebar-new-chat must reuse the actual New thread icon rather than an earlier empty JSX element");
+  }
+
+  // Verify timeline-collapse flatToolGroupFn does not shadow outer useI18n (e.g. `l` in 0.1.14)
+  const timelineJs = findPatchTarget(verifiedAsar, timelineCollapse).content.toString("utf8");
+  const flatGroupMatch = timelineJs.match(/onWorkEntryContentReady:([A-Za-z_$][\w$]*)\}=\(0,[A-Za-z_$][\w$]*\.use\)\([A-Za-z_$][\w$]*\),([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)\(\)/);
+  assert(flatGroupMatch, "Could not locate flatToolGroupFn in patched timeline chunk");
+  assert.notEqual(flatGroupMatch[1], flatGroupMatch[3], `flatToolGroupFn must not shadow useI18n (${flatGroupMatch[3]}) with onWorkEntryContentReady local (${flatGroupMatch[1]})`);
 
   // Verify workspace-floating-panels Alt+S uses ev.code === "KeyS" (macOS Option+S compatibility)
   const patchedChat = hostWithRuntime(verifiedAsar, newChatLayout, "chat-patched").combined;
@@ -3974,13 +3606,12 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
 
 function verifySameFileFolding(asar) {
   // 1) Patched session-logic path extractor & deduplicating counter (cross-version variable resolution)
-  const slCode = findPatchTarget(asar, timelineCollapse.summaryPatch, ALL_PATCHES).content.toString("utf8");
+  const slCode = findPatchTarget(asar, timelineCollapse.summaryPatch).content.toString("utf8");
   const keysM = slCode.match(/var\s+([A-Za-z_$][\w$]*)=\[`path`,`Path`,[^\]]+\];/);
   assert(keysM, "Missing patched session-logic path keys array");
   const extractM = slCode.match(/function\s+([A-Za-z_$][\w$]*)\(e,t,n,r\)\{if\(r>4\|\|[^)]+\)return;[\s\S]+?\}\s*function\s+([A-Za-z_$][\w$]*)\(e\)\{let\s+t=\[\];return\s+\1\(e,t,new Set,0\),t\}/);
   assert(extractM, "Missing patched session-logic path extractor");
-  const [, walkFn, extractFn] = extractM;
-  const helperRefs = [...extractM[0].matchAll(/\b([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]);
+  const extractFn = extractM[2];
   const counterM = slCode.match(/function\s+([A-Za-z_$][\w$]*)\(e,t\)\{\/\* T3_TIMELINE_SUMMARY_V\d+ \*\/[\s\S]+?return paths\.size \+ unknown;\s*\}/);
   assert(counterM, "Missing patched session-logic deduplicating counter");
   const counterFn = counterM[1];
@@ -3989,12 +3620,14 @@ function verifySameFileFolding(asar) {
   assert(toolInputFn && readDetailFn, "Missing helper references inside patched summary counter");
   const objCheckFn = extractM[0].match(/let\s+[A-Za-z_$][\w$]*=([A-Za-z_$][\w$]*)\(e\);/)?.[1];
   const strCheckFn = extractM[0].match(/let\s+[A-Za-z_$][\w$]*=([A-Za-z_$][\w$]*)\([A-Za-z_$][\w$]*\[[A-Za-z_$][\w$]*\]\)/)?.[1];
-  assert(objCheckFn && strCheckFn, "Missing type-check helpers in session-logic path walker");
+  assert(objCheckFn, "Missing object check in session-logic path walker");
+  assert(strCheckFn || /typeof ([\w$]+)==\x60string\x60&&\1\.trim\(\)/.test(extractM[0]),
+    "The session-logic path walker must check strings before collecting paths");
   const slCtx = runInNewContext(
     keysM[0] + "\n" + extractM[0] + "\n" + counterM[0] + `\n({ extract: ${extractFn}, count: ${counterFn} })`,
     {
       [objCheckFn]: (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null),
-      [strCheckFn]: (v) => (typeof v === "string" && v.trim() ? v.trim() : null),
+      ...(strCheckFn ? { [strCheckFn]: (v) => (typeof v === "string" && v.trim() ? v.trim() : null) } : {}),
       [toolInputFn]: (x) => x.toolData?.input ?? x.structuredPayload?.input,
       [readDetailFn]: (x) => x.detail ?? null,
     }
@@ -4167,7 +3800,7 @@ function verifySameFileFolding(asar) {
 }
 
 function verifyDesktopTray(desktopAsar) {
-  const mainCode = findUniqueEntry(desktopAsar, desktopTray.targetRegex, desktopTray.id).content.toString("utf8");
+  const mainCode = findPatchTarget(desktopAsar, desktopTray).content.toString("utf8");
   assert(mainCode.includes(desktopTray.marker), "Missing desktop-tray marker in main.cjs");
   assert(mainCode.includes("if (t3ShouldHideToTrayOnClose(window))"), "DesktopWindow close handler must support hide-to-tray");
   assert(mainCode.includes("t3EnsureTray();"), "DesktopApplicationMenu must initialize system tray after ready");
@@ -4207,6 +3840,7 @@ function verifyDesktopTray(desktopAsar) {
 
     const sandbox = {
       activeLocale: "zh",
+      getWritableConditionStore: () => ({ getLocale: () => sandbox.activeLocale }),
       __dirname: tmpDir,
       process: { platform: "win32" },
       node_fs: fs,
@@ -4429,10 +4063,38 @@ function verifyFilesChangesExplorer(asar) {
   stateCursor = 0;
   T3FilesChangesLayout(props);
   assert.equal(gitCalls, 0, "No Git status lookup without a thread that can open the Changes panel");
+  changesOpen = true;
   stateCursor = 0;
   const threadRef = { environmentId: "env", threadId: "thread" };
   const expandAllSyncRef = { current: null };
-  T3FilesChangesLayout({ ...props, threadRef, expandAllSyncRef });
+  const layoutTree = T3FilesChangesLayout({ ...props, threadRef, expandAllSyncRef });
+  const collectNodes = (node, out = []) => {
+    if (Array.isArray(node)) { for (const child of node) collectNodes(child, out); return out; }
+    if (node && typeof node === "object") {
+      if (node.type === T3FeChangedTreeNodes) { out.push(node); collectNodes(node.type(node.props), out); return out; }
+      out.push(node);
+      collectNodes(node.props?.children, out);
+    }
+    return out;
+  };
+  const layoutNodes = collectNodes(layoutTree);
+  const changedTrees = layoutNodes.filter((node) => node.type === T3FeChangedTreeNodes);
+  assert(changedTrees.length >= 1, "FilesChangesLayout must mount T3FeChangedTreeNodes when a threadRef is available");
+  assert(JSON.stringify(changedTrees.map((node) => node.props?.nodes)).includes("file.ts"), "Changed tree must retain the file name");
+  const renderedChangedTree = T3FeChangedTreeNodes({
+    nodes: tree,
+    depth: 1,
+    isSearching: false,
+    collapsedDirs: {},
+    onToggleDir: () => {},
+    normSelected: "",
+    onOpenFile: () => {},
+    openInDiffTitle: "Diff",
+    openAllChanges: () => {},
+  });
+  const changedRows = collectNodes(renderedChangedTree).filter((node) => node.props?.className === "t3e-fe-file-row");
+  assert(changedRows.length >= 1, "T3FeChangedTreeNodes must render .t3e-fe-file-row for changed files");
+  assert(JSON.stringify(changedRows).includes("a.ts"), "Changed file row must retain the file name");
   assert.equal(gitCalls, 1);
   assert.equal(treeScans, 1);
   assert.equal(typeof expandAllSyncRef.current, "function", "T3FilesChangesLayout must register expandAllSyncRef callback");
@@ -4549,7 +4211,7 @@ function verifyFilesChangesExplorer(asar) {
 
 function verifyNoTelemetryDesktop(desktopAsar) {
   const patch = noTelemetry.desktopPatch;
-  const main = findUniqueEntry(desktopAsar, patch.targetRegex, patch.id).content.toString("utf8");
+  const main = findPatchTarget(desktopAsar, patch).content.toString("utf8");
   const start = main.indexOf(`/* ${patch.marker} */`);
   assert(start >= 0, "Missing no-telemetry-desktop marker in main.cjs");
   assert(main.indexOf(`/* ${desktopTray.marker} */`) > start, "no-telemetry-desktop must coexist with desktop-tray in the same main.cjs");
@@ -4926,7 +4588,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert(/\/ThreadRouteView-[\w-]+\.js$/.test(byId.get("usage-rings").key));
 
     // Sibling helper inserted between AnalyticsService make$... declaration and effect(AnalyticsService, ...) must survive no-telemetry patching
-    const rtEntry = findUniqueEntry(serverBaseline.asar, noTelemetry.targetRegex, "no-telemetry-sibling-test");
+    const rtEntry = findPatchTarget(serverBaseline.asar, noTelemetry);
     const rtOrig = rtEntry.content.toString("utf8");
     const rtEffectMatch = rtOrig.match(/const\s+[A-Za-z_$][\w$]*\s*=\s*effect\(\s*AnalyticsService\s*,\s*[A-Za-z_$][\w$]*\s*\);/);
     assert(rtEffectMatch);
@@ -5028,15 +4690,87 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert.equal(brokenUsageMod.outdated, true, "Tampered runtime asset must flag usage-rings as needing upgrade/repair");
 
     // Unresolvable dependency in ThreadRouteView must fail explicitly instead of silently emitting broken bridge bindings
-    const trEntry = findUniqueEntry(serverBaseline.asar, usageRings.targetRegex, "usage-rings-neg");
+    const trEntry = findPatchTarget(serverBaseline.asar, usageRings);
     const trText = trEntry.content.toString("utf8");
-    const brokenImportSrc = trText.replace(/import\{([^}]+)\}from"\.\/(popover-[\w.-]+\.js)"/, 'import{}from"./$2"');
-    assert.notEqual(brokenImportSrc, trText, "Expected popover import in ThreadRouteView for negative test");
+    const compiledMessages = trText.includes("$_tree:");
+    const brokenImportSrc = compiledMessages
+      ? trText.replaceAll("openOnHover:", "unusedHoverProp:")
+      : trText.replace(/import\{([^}]+)\}from"\.\/(popover-[\w.-]+\.js)"/, 'import{}from"./$2"');
+    assert.notEqual(brokenImportSrc, trText, "Expected native popover anchor in ThreadRouteView");
     assert.throws(
       () => usageRings.apply(brokenImportSrc, createPatchContext(serverBaseline.asar, trEntry, brokenImportSrc)),
-      /Could not resolve Popover \(t\) from popover/,
-      "Broken fixed export alias must throw explicit diagnostic error"
+      compiledMessages ? /Could not resolve Popover in ThreadRouteView/ : /Could not resolve Popover \(t\) from popover/,
+      "Broken popover anchor must throw an explicit diagnostic error"
     );
+    if (compiledMessages) {
+      // Dependency chunk rename stress test: Rolldown shared chunk names (issuePresentation, button, rotate-ccw, etc.) must not be hard-filtered.
+      const volatilePrefixes = ["issuePresentation-", "button-", "rotate-ccw-", "useSettings-", "UsageAccessDialog-", "queries-"];
+      const renamedMap = new Map();
+      let renameSeq = 0;
+      const clonedEntries = serverBaseline.asar.entries.map((entry) => {
+        const base = path.posix.basename(entry.key);
+        if (entry.key.startsWith("apps/server/dist/client/assets/") && volatilePrefixes.some((prefix) => base.startsWith(prefix))) {
+          const nextBase = `sharedChunk${renameSeq++}-MUT99999.js`;
+          renamedMap.set(`./${base}`, `./${nextBase}`);
+          return { ...entry, key: `apps/server/dist/client/assets/${nextBase}` };
+        }
+        return entry;
+      });
+      assert(renamedMap.size >= 3, "Expected volatile Rolldown shared chunks to rename in compiled-message archive");
+      const rewriteSpecifiers = (code) => {
+        let out = code;
+        for (const [oldSpec, newSpec] of renamedMap) {
+          out = out.replaceAll(`"${oldSpec}"`, `"${newSpec}"`);
+        }
+        return out;
+      };
+      const renamedAsar = {
+        ...serverBaseline.asar,
+        entries: clonedEntries,
+        byKey: new Map(clonedEntries.map((entry) => [entry.key, entry])),
+      };
+      const renamedTrText = rewriteSpecifiers(trText);
+      const renamedTrEntry = { ...trEntry, content: Buffer.from(renamedTrText, "utf8") };
+      usageRings.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
+      newChatLayout.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
+      const previewEntry = findPatchTarget(serverBaseline.asar, workspaceFloatingPanels.previewToolbarPatch);
+      const renamedPreviewBuf = Buffer.from(rewriteSpecifiers(previewEntry.content.toString("utf8")), "utf8");
+      const previewMutBody = Buffer.concat([serverBaseline.asar.body, renamedPreviewBuf]);
+      const previewMutEntries = clonedEntries.map((entry) => (
+        entry.key === previewEntry.key
+          ? {
+              ...entry,
+              entry: {
+                ...entry.entry,
+                offset: String(serverBaseline.asar.body.length),
+                size: renamedPreviewBuf.length,
+                integrity: { algorithm: "SHA256", hash: digest(renamedPreviewBuf) },
+              },
+            }
+          : entry
+      ));
+      const previewMutAsar = { ...renamedAsar, body: previewMutBody, entries: previewMutEntries, byKey: new Map(previewMutEntries.map((e) => [e.key, e])) };
+      workspaceFloatingPanels.apply(renamedTrText, createPatchContext(previewMutAsar, renamedTrEntry, renamedTrText));
+      const tlEntry = findPatchTarget(serverBaseline.asar, timelineCollapse);
+      const renamedTlText = rewriteSpecifiers(tlEntry.content.toString("utf8"));
+      timelineCollapse.apply(renamedTlText, createPatchContext(renamedAsar, { ...tlEntry, content: Buffer.from(renamedTlText, "utf8") }, renamedTlText));
+
+      // Identifiers containing `$` must be escaped before compiling dynamic RegExp patterns in usage-rings.
+      const paceId = trText.match(/\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)=\{ahead:[^{}]*?`Ahead of pace`/)?.[1];
+      const tsSelId = trText.match(/function\s+([A-Za-z_$][\w$]*)\([\w$]+\)\{return\s+[\w$]+\.timestampFormat\}/)?.[1];
+      assert(paceId && tsSelId, "Expected paceLabels and timestampFormatSelector identifiers");
+      const dollarSrc = renameIdentifier(renameIdentifier(trText, paceId, `${paceId}$1`), tsSelId, `${tsSelId}$2`);
+      const dollarPatched = usageRings.apply(dollarSrc, createPatchContext(serverBaseline.asar, trEntry, dollarSrc));
+      assert(dollarPatched.includes(`paceLabels: ${paceId}$1,`), "usage-rings must handle `$` inside resolved identifiers");
+
+      // Closing right panel preview mini-player guard must fail closed rather than silently skipping when anchor breaks.
+      const brokenCloseSrc = trText.replace("browserAutoShowFloatingPreview", "browserAutoShowFloatingPreviewBroken");
+      assert.throws(
+        () => workspaceFloatingPanels.apply(brokenCloseSrc, createPatchContext(serverBaseline.asar, trEntry, brokenCloseSrc)),
+        /Missing|Could not|Expected/,
+        "workspace-floating-panels must fail closed if v0.1.14 closePreviewPanel mini-player anchor changes"
+      );
+    }
     const telemetryChunk = findUniqueEntry(patchedServer.asar, /\/runtimeLayer-MUT99999\.mjs$/, "mutated runtimeLayer").content.toString("utf8");
     assert(telemetryChunk.includes("const make$999 = gen$1(function* () {\n\t/* T3_NO_TELEMETRY_V1 */"), "Renamed AnalyticsService make$999 must be stubbed");
     assert(telemetryChunk.includes("BoolCfg$99(\"T3CODE_TELEMETRY_ENABLED\").pipe(withDefault(false))"), "Renamed Boolean$1 config helper must keep the default-off telemetry flag");
@@ -5188,7 +4922,7 @@ try {
   const report = buildPatchedArchive(baseline.asar, baselineApplicable, tmpOut);
   const verified = readAsar(tmpOut);
   for (const p of baselineApplicable) {
-    const entry = findUniqueEntry(verified, p.targetRegex, p.id);
+    const entry = findPatchTarget(verified, p);
     const entryStr = entry.content.toString("utf8");
     assert(entryStr.includes(p.marker), `Marker missing for ${p.id}`);
     assert(!/\(0,\s*undefined\.|\bundefined\.(?:jsx|jsxs|Fragment)\b/.test(entryStr), `Accidental undefined JSX interpolation detected in ${p.id}`);
@@ -5200,7 +4934,7 @@ try {
     report.push(...desktopReport);
     verifiedDesktop = readAsar(tmpDesktopOut);
     for (const p of desktopPatches) {
-      assert(findUniqueEntry(verifiedDesktop, p.targetRegex, p.id).content.toString("utf8").includes(p.marker), `Marker missing for ${p.id}`);
+      assert(findPatchTarget(verifiedDesktop, p).content.toString("utf8").includes(p.marker), `Marker missing for ${p.id}`);
     }
   }
   // External ESM runtime assets: content-hashed t3e-*.js files shipped inside the patched ASAR and imported by host chunks.
@@ -5231,6 +4965,9 @@ try {
   console.log("   OK");
   console.log("12. Verifying no-telemetry, modular packs, macOS adapter, and bug fixes...");
   verifyNoTelemetryAndAdapters(verified, baseline.asar);
+  console.log("   OK");
+  console.log("12.5. Verifying T3 Code 0.1.14 semantic contracts & theme adapters...");
+  verify014Contracts(verified);
   console.log("   OK");
   console.log("13. Verifying Linux CLI discovery, upgrade classification, and linux.cjs profile helpers...");
   verifyLinuxSupport(tmpOut);

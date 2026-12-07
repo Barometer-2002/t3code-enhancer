@@ -6,7 +6,7 @@
 
 把 T3 Code 关闭主窗口的行为改为“隐藏到系统托盘”，让长任务、终端、本地服务继续运行；通过托盘菜单随时唤回、切换关闭行为或彻底退出。
 
-- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V1`）
+- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V2`）
 - 目标：`apps/desktop/dist-electron/main.cjs`（`DESKTOP_MAIN` 语义指纹）
 - 归属 Pack：`workspace`（可用 `--no-desktop-tray` 单项排除）
 

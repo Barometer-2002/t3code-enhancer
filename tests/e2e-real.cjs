@@ -82,6 +82,15 @@ async function run() {
     fs.mkdirSync(themes, { recursive: true });
     fs.mkdirSync(project);
     fs.writeFileSync(path.join(project, "sample-e2e.txt"), "hello t3code-enhancer\n");
+    // A real Git workspace with one modified and one untracked file exercises the
+    // three-section file explorer instead of an empty, non-repository directory.
+    execFileSync("git", ["init", "-q"], { cwd: project });
+    execFileSync("git", ["config", "user.email", "e2e@example.invalid"], { cwd: project });
+    execFileSync("git", ["config", "user.name", "E2E"], { cwd: project });
+    execFileSync("git", ["add", "."], { cwd: project });
+    execFileSync("git", ["commit", "-qm", "init"], { cwd: project });
+    fs.writeFileSync(path.join(project, "sample-e2e.txt"), "hello t3code-enhancer\nchanged line\n");
+    fs.writeFileSync(path.join(project, "new-feature.ts"), "export const e2e = true;\n");
     fs.copyFileSync(path.join(repo, "themes", "chatgpt-app.json"), path.join(themes, "chatgpt-app.json"));
     fs.writeFileSync(path.join(themes, "..", "environment-id"), randomUUID() + "\n");
     const port = await availablePort();
@@ -277,6 +286,8 @@ async function checkWorkspace(evaluate, page) {
   })()`);
   assert(filesCardInfo.found && !filesCardInfo.disabled, "Missing/disabled Files launcher card: " + JSON.stringify(filesCardInfo));
   await until("file browser panel", () => evaluate("!!document.querySelector('[data-file-browser-panel]') || !!document.querySelector('[data-file-breadcrumbs]')"));
+  // The changed-files section needs a real threadRef; the draft launcher has no thread,
+  // so its tree is covered by the component-level suite in tests/verify.cjs.
   const findSampleBox = () => evaluate(`(() => {
     const walk = (root) => {
       const hit = root.querySelector('[role="treeitem"][data-item-path*="sample-e2e.txt"]');
