@@ -278,3 +278,40 @@ Codex 的 SVG 图标以 `viewBox 24` 为主，`strokeWidth` 分布（本次统�
 3. 改 Layer 1 边界、官方层 token 或托管识别逻辑时，必须同步更新 `docs/modules/theme.md` 与测试。
 4. 每次 Codex 大版本更新后，重新做第 0 节的取证，并在本节追加版本与差异。
 5. 文档里的数值应注明是源码声明、截图取样还是当前实现。自动测试记录按覆盖范围报告，视觉改动按 [桌面渲染验收](#桌面渲染验收) 取证。
+
+## 7. 主题改动硬性检查表
+
+改主题或 UI 运行时前逐条核对。基准数值见 §3，偏差见 §4.3。
+
+### 7.1 三层主题铁律
+
+`themes/chatgpt-app.json` 的 `css` 严格按两个边界注释分三层：
+
+1. **Layer 1 官方稳定层**：`/* === LAYER 1:` 到 `/* === LAYER 2:` 之前；只能用 T3 Code 官方主题文档白名单选择器。`--official` 通过 `extractOfficialTheme()` 截断此处。
+2. **Layer 2 面板精修层**：侧栏、活动树、文件预览/浏览器/终端。
+3. **Layer 3 组件伴生层**：`.t3e-*` 增强组件与宿主版本适配规则。
+
+禁止：删改边界注释、Layer 1 写入 `.t3e-*`、Layer 3 依赖某一版混淆类名。
+
+### 7.2 宿主适配要点（0.1.14 起，升级时复核）
+
+- **字号跟随外观滑块**：`<html>` 根字号由「界面字号」控制，主题字号使用 `rem` 或宿主字号变量。清晰度问题须核对实际字体、缩放和合成。
+- **分别控制字号**：会话正文用 rem，输入框保留宿主提示词字号设置；代码块和 Shell 用 `var(--font-size-code, 0.75rem)`，Diff 用宿主注入的 `--diffs-font-size`。
+- **灰度抗锯齿**：`body { will-change: transform; }` 让 Windows 走灰度渲染；删掉会回到带彩色边缘的渲染。
+- **像素对齐**：根字号 15px 时 rem 内边距是小数。会话列左外边距取整，行内边距用整数 px。
+- **长度上限**：宿主会静默丢弃超过 100000 字符的主题 CSS。加规则前先看长度。
+- **字体顺序**：不要把 `ui-monospace` / `Cascadia Mono` 排在宿主字体栈之前；`Noto Sans SC` 排在 `Microsoft YaHei UI` 之前。
+- **WorkRow**：折叠时宿主仍渲染空的第二个容器，用 `[data-v2-item-type] > div:nth-child(2):empty { display: none }` 隐藏；展开时 `div.pb-2.ms-1` 外层清零 padding/边框/背景。
+- **侧栏行**：`sidebar-draft-row` / `sidebar-row-folder` 复用 `sidebar-row-card` / `sidebar-row-slim` 的圆角、激活卡片与阴影。
+- **详情块**：选择器是 `data-thread-details-block-id`。
+- **Shadow DOM**：`@pierre/diffs` / `@pierre/trees` 只能通过主题 `colors` / `variants` 与可继承变量控制。
+- **其它**：`data-assistant-citation-chip` 用 12px；PR 汇总卡用 `data-pull-request-summary-*`；`--diffs-line-height` 按字号 × 1.8。
+
+### 7.3 改动检查表
+
+- [ ] 新数值有 Codex 依据，或已登记为有意偏离。
+- [ ] 字号使用 rem/变量，无新增小数 px。
+- [ ] 三层边界注释完整；Layer 1 无 `.t3e-*`；CSS 长度小于 100000 字符。
+- [ ] `npm run test:unit` 与 `npm test` 通过；视觉改动补跑 `npm run test:e2e`。
+- [ ] 按[逐项对照规则](#逐项对照规则)记录受影响部件，并注明待验项。
+- [ ] 同步更新 [modules/theme.md](modules/theme.md) 与 §4.3 偏差登记。

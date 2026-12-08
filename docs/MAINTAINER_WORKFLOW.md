@@ -12,6 +12,7 @@
 
 | 命令 | 用途 | 适用阶段 |
 | :--- | :--- | :--- |
+| `node scripts/adapt-probe.cjs` | 只读试配探测，输出每个补丁的兼容层级与失败原因 | 上游发新版后第一步 |
 | `npm run preflight -- --skip-tests` | 秒级静态门禁（依赖/登记/Marker/行尾/文档/Git diff） | 每次提交前快速自检 |
 | `npm run preflight -- --ci` | CI 门禁（静态检查 + `verify --unit`） | 无本机 T3 Code 时 / GitHub Actions |
 | `npm run preflight` | 标准门禁（静态检查 + `test:unit` + `test`） | PR 试配与合入前默认门禁 |
@@ -23,6 +24,8 @@
 | `npm run release:publish -- --execute` | 推送 `main`、创建并推送 `v<ver>` tag、创建 GitHub **Draft** Release | 确认无误后执行发版 |
 
 > **安全边界**：`release:publish` 默认加 `--draft`（草稿），且强拦截本地/远端已存在的同名 tag，杜绝原地覆写已公开版本。预览版（`-alpha.N` / `-beta.N` / `-preview.N` / `-rc.N`）会自动附带 `--prerelease`。
+
+> Windows PowerShell 会吞掉 `npm run xxx -- --flag` 里的参数。带参数时直接用 `node scripts/<脚本>.cjs --flag`。
 
 ---
 
@@ -58,13 +61,14 @@
 #### 模板 B：上游 `pingdotgg/t3code` 新版本自动巡检
 
 ```text
-检查上游仓库 pingdotgg/t3code 的最新 Release 版本，并与当前 lib/version.cjs 中的 T3_BASELINE_VERSION（以及本机已安装的 T3 Code 版本）对比：
-1. 若无更新版本，简短汇报当前版本已对齐即可结束。
-2. 若发现上游新版且本机已有对应安装包：
-   - 先运行只读探测（node cli.cjs status），记录哪些补丁降级为 auto-adapted 或定位失败，以及上游 Release Notes 中与主题/遥测/额度/布局相关的变更；
-   - 在隔离 worktree 创建分支 feat/t3code-<newVersion>，刷新基线哈希与必要语义锚点，更新 T3_BASELINE_VERSION 与文档说明（不改模块架构时按 PATCH 递增版本号规划，先不打 tag）；
-   - 运行 npm run preflight -- --full --e2e 验证通过后，推送 Draft PR 并生成 PR Review Guide 交给我审查和测试，严禁自动合入或覆盖本机运行中的生产 ASAR。
-3. 若上游已发版但本机尚未升级客户端，整理上游变更影响评估与待办清单汇报给我即可。
+检查 pingdotgg/t3code 的最新正式版（忽略 nightly），与 lib/version.cjs 的 T3_BASELINE_VERSION 对比。
+1. 没有更新版本：一句话汇报后结束。
+2. 有新版但本机客户端还没升级到该版本：汇报 Release Notes 中涉及主题/遥测/额度/布局/时间线的改动，结束。
+3. 有新版且本机已升级：按 docs/UPGRADE_ADAPTATION.md 的“快速试配清单”执行，分支名 feat/t3code-<版本>。
+   - 允许：改代码、测试、文档，本地提交。
+   - 禁止：推送、建 PR、合并、打 tag、发版、覆盖运行中的 ASAR。
+4. 汇报：adapt-probe 结论、修了哪些锚点、测试结果、人工必看清单中需要我确认的项、更新后的 docs/RELEASE_PLAN.md。
+   同一补丁修两轮仍失败时停下，说明卡点。
 ```
 
 ---

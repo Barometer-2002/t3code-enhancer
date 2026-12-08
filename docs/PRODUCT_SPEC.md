@@ -120,12 +120,12 @@
 
 | 平台 | 归档形态 | 状态 |
 | --- | --- | --- |
-| Windows 官方桌面版 | `server.asar` + `app.asar` 双档 | 已实测 |
-| Linux x86_64 AppImage | 单档合并 `app.asar` | 已实测 |
-| Linux `.deb` / 解包 | 单档合并 `app.asar` | 已实测 |
-| macOS 官方 `.app`（Apple Silicon） | 单档合并 `app.asar` + 独立副本 | 已实测；Intel 待反馈 |
+| Windows 官方桌面版 | `server.asar` + `app.asar` 双档 | `0.1.15` 已测 |
+| Linux x86_64 AppImage | 单档合并 `app.asar` | 早期版本实测；`0.1.15` 仅构建测试 |
+| Linux `.deb` / 解包 | 单档合并 `app.asar` | 早期版本实测；`0.1.15` 仅构建测试 |
+| macOS 官方 `.app`（Apple Silicon） | 单档合并 `app.asar` + 独立副本 | `0.1.12` 实测；`0.1.15` 仅构建测试；Intel 待反馈 |
 
-**基线版本**：T3 Code `0.1.14`，向后兼容 `0.1.12–0.1.13`。工具版本与客户端基线解耦，以 `package.json` 为唯一真相源。
+**基线版本**：T3 Code `0.1.15`，只支持当前最新正式版，旧版本不保证。工具版本与客户端基线解耦，以 `package.json` 为唯一真相源。
 
 ## 7. 非目标与硬边界
 
@@ -144,9 +144,6 @@
 5. 所有新增/修改功能都能在 `docs/modules/` 找到对应设计说明与测试映射。
 6. 外观改动按 [桌面渲染验收](DESIGN_SPEC.md#桌面渲染验收) 核对实际窗口，验收记录注明已覆盖的场景和仍有差异的区域。
 
-## 9. 当前开发目标（2026-12 阶段）
+## 9. 当前工作
 
-1. **维护 T3 Code 0.1.14 基线**：v0.2.4 已完成 0.1.14 重新适配；v0.2.3 废版已回退，禁止沿用其哈希与锚点。后续版本按 [UPGRADE_ADAPTATION.md](UPGRADE_ADAPTATION.md) 执行。
-2. **文档与实现双向一致**：模块文档、Architecture 映射表、README/教程版本号必须同步；`npm run preflight` 已加入 Marker 表双向校验。
-3. **设计以 Codex 桌面版为准**：任何视觉争议回到 [DESIGN_SPEC.md](DESIGN_SPEC.md) 的实测值与偏差登记，不靠记忆或旧文档。
-4. **保持可逆与 fail-closed**：适配失败时宁可中止，不写半成品；已发布版本只递增、不覆写。
+见 [本轮发版清单](RELEASE_PLAN.md)；维护规则见 [文档索引](README.md)。

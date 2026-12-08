@@ -6,6 +6,30 @@
 
 ---
 
+## 快速试配清单
+
+AI 或维护者按顺序执行，细节见后面各节。
+
+1. **探测**：`node scripts/adapt-probe.cjs`（缺省用本机安装的原版备份；`--asar <原版包>` 指定下载的归档）。只读，输出 JSON。
+   - `verified`：跑测试即可。
+   - `needs-review`：定位成功但哈希是新的，复核关键结构后刷新基线（步骤 2）。
+   - `needs-fix`（退出码 2）：按 `failed` 列表修锚点（步骤 3），重新探测直到不再失败。
+2. **分支**：在独立分支或 worktree 做，不覆盖运行中的 ASAR。
+3. **测试**：`node scripts/preflight.cjs --full --e2e`。Windows PowerShell 下 `npm run preflight -- --full --e2e` 会丢参数，直接调 node，并确认输出里真的跑了隔离浏览器回归。
+4. **实机生效**：改了补丁或运行时，需彻底退出 T3 Code 后跑 `repair.cmd`。只改主题可热更新（`prepareThemeTransaction().commit()`），不要用 `install --theme-only`，它会覆盖已保存的安装方案。
+5. **人工看界面**：按下面的清单，由维护者确认。
+6. **收尾**：更新文档和发版清单，本地提交。推送、建 PR、发版前须维护者确认。
+
+### 人工必看清单
+
+测试通过不代表界面正确。
+
+- 时间线：工具行分组、展开与收起、思考内容字号
+- 模型与思考深度：供应商排序、速度档（只在模型支持时出现）、Ultracode 开关
+- 弹层：`+` 菜单、权限、额度、上下文、机器负载的宽度和字号是否一致
+- 布局：顶部栏高度、`Alt+S` 左右互换后的圆角、启动台
+- 改动面板：红绿增删数字对齐
+
 ## 1. 适用范围
 
 适用于以下改动：
@@ -59,7 +83,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | 字段 | 含义 | 更新时机 |
 | --- | --- | --- |
 | `originalHash` | 当前基线文件的原始 SHA-256（Tier 1 判定） | 新基线验证通过后更新为新版原始文件哈希 |
-| `knownHashes` | 历史兼容版本哈希（旧备份/旧安装识别） | 保留旧值，可追加；不要删除仍可能被用户使用的版本 |
+| `knownHashes` | 同一基线的其它平台产物哈希 | 刷新基线时清空；不累积旧版本 |
 | `targetSpec` | 语义指纹（Tier 2 定位） | 结构变化时更新 `includes` / `anyIncludes` / `preferredRegex` |
 | `marker` / `legacyMarkers` | 注入标记与历史标记 | 注入结构变化时递增 + 旧值入 legacy |
 
@@ -117,7 +141,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | `npm test` | 每次补丁/引擎改动后的默认门禁 |
 | `npm run test:full` | 改 `engine`/`resolver`/`asar`/跨端事务，或发版前 |
 | `npm run test:e2e` | 改前端 UI/主题/布局 |
-| `npm run preflight -- --full --e2e` | 发版前最高门禁 |
+| `node scripts/preflight.cjs --full --e2e` | 发版前最高门禁 |
 
 **四道构建门禁**（`buildPatchedArchive()` 内，任一失败即中止）：
 
@@ -189,6 +213,9 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | 运行时资产校验失败 | 未登记/未写入/哈希不符 | 检查 `PATCH_RUNTIME_NAMES` 与 `mountRuntime` |
 | 旧备份覆盖新版 | 版本核对缺失 | 保留 `resolvePristineBaseline()` 的版本断言，不得绕过 |
 
-## 8. 变更记录
+## 9. 0.1.15 实测契约
 
-- 2026-12-08：建立本规范；固定“Codex 桌面版为视觉唯一准则”、四道门禁、Marker 纪律与文档同步清单。
+| 变化 | 症状 | 正确做法 |
+| --- | --- | --- |
+| 服务端 bundle 改为压缩输出，声明以逗号链连接 | 按多行写法写的锚点和测试变异规则失配 | 两种形态都要匹配 |
+| 不同 chunk 里出现结构相同的函数 | 语义定位命中错误的 chunk | `chunkSpec.preferImported`：优先宿主入口已引用的 chunk |

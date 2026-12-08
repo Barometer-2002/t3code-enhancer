@@ -5,7 +5,8 @@
 **文档体系（改代码前先读对应文档）**：
 
 - **[docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md)** — 视觉与交互设计唯一准则。用 Codex 桌面窗口确定目标，用 `webview.asar` 追溯生效样式。验收按文档要求采集两端实际窗口，历史记录用于解释设计意图。
-- **[docs/CODEX_THEME_SPEC.md](docs/CODEX_THEME_SPEC.md)** — Codex 主题硬性检查表：三层边界、0.1.14 字号/WorkRow/侧栏行/Shadow DOM 适配规则；改主题或 UI 运行时前必读。
+- **[docs/README.md](docs/README.md)** — 文档索引与维护规则；**[docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md)** — 当前版本的发版清单。
+- 上游发新版时，从 `node scripts/adapt-probe.cjs` 开始，按升级适配规范的“快速试配清单”执行。
 - **[docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md)** — 产品边界、模块组合、预设、非目标与验收标准。
 - **[docs/modules/](docs/modules/)** — 每个功能模块的设计意图、用户可见行为、实现结构、升级锚点、测试映射与边界。
 - **[docs/UPGRADE_ADAPTATION.md](docs/UPGRADE_ADAPTATION.md)** — T3 Code 新版本适配的规范性约束与验收清单；任何升级适配必须按此执行。
@@ -17,13 +18,13 @@
 
 - **零外部依赖**：仅使用 Node.js `>= 20` 内置模块，严禁引入 `dependencies` 或打包器依赖。
 - **修改范围红线**：所有功能仅通过本地 ASAR 静态重打包、外置零混淆 ESM 运行时与主题 JSON 生效；**禁止改动 AI Agent 核心执行引擎、模型通信协议与用户会话/工作区数据结构**。
-- 主题或 UI 运行时改动先读 [设计规范](docs/DESIGN_SPEC.md) 与 [主题检查表](docs/CODEX_THEME_SPEC.md)。遇到颜色、字形清晰度、行距或排版争议，按 [桌面渲染验收](docs/DESIGN_SPEC.md#桌面渲染验收) 对照 Codex 与 T3 Code 实际窗口。将源码值、截图取样、隔离浏览器测试、桌面窗口实测按各自证据范围记录，桌面证据缺失时标为待验。
+- 主题或 UI 运行时改动先读 [设计规范](docs/DESIGN_SPEC.md) 与 [主题检查表](docs/DESIGN_SPEC.md#7-主题改动硬性检查表)。遇到颜色、字形清晰度、行距或排版争议，按 [桌面渲染验收](docs/DESIGN_SPEC.md#桌面渲染验收) 对照 Codex 与 T3 Code 实际窗口。将源码值、截图取样、隔离浏览器测试、桌面窗口实测按各自证据范围记录，桌面证据缺失时标为待验。
 - **三端归档形态差异（切忌按平台硬编码）**：
   - **Windows**：双档分离（`server.asar` 含 17 项服务端/前端补丁，`app.asar` 含 2 项桌面主进程补丁），默认由 `getArchiveTargetPaths()` 自动成对处理；显式 `--asar` 单档只改目标文件并提示跳过的跨端补丁。
   - **Linux（AppImage / `.deb`）与 macOS**：单档合并 `app.asar`（同时含 `apps/server/*` 与 `apps/desktop/*`）。必须始终用 `applicablePatchesForArchive()` 按归档内容过滤补丁。
   - **macOS 禁止原地改包**：`assertSafeAsarTargets()` 硬拦截对 `.app/Contents/Resources/*.asar` 的直接 `--asar` 写入（否则破坏代码签名与 `ElectronAsarIntegrity`）；必须经 `macos.cjs` / `--app` 在独立副本上重建并重签名。
 - **Windows 运行锁与测试隔离**：运行中的 T3 Code（含当前承载 Agent 的宿主进程）会锁定生产目录的 `server.asar` / `app.asar`。开发与测试严禁直接覆盖正在运行的生产 ASAR；本机生效需先彻底退出 T3 Code 后执行 `node cli.cjs repair`。
-- **版本单一真相与发版约束**：工具版本号以 `package.json` 为唯一真相源，由 `lib/version.cjs` 强校验为 `MAJOR.MINOR.PATCH` 或 `MAJOR.MINOR.PATCH-(alpha|beta|preview|rc).<N>`，与 T3 Code 基线版本 `T3_BASELINE_VERSION`（`0.1.14`，向后兼容 `0.1.12–0.1.13`）解耦。**T3 Code 常规小版本适配（仅刷新基线哈希与少量定位锚点，不改模块架构）与日常缺陷修复统一递增 `PATCH`（如 `0.2.1`），功能重构或架构级大改版再递增 `MINOR`；已公开发布的 tag 与 ZIP 禁止原地覆写**。
+- **版本单一真相与发版约束**：工具版本号以 `package.json` 为唯一真相源，由 `lib/version.cjs` 强校验为 `MAJOR.MINOR.PATCH` 或 `MAJOR.MINOR.PATCH-(alpha|beta|preview|rc).<N>`，与 T3 Code 基线版本 `T3_BASELINE_VERSION`（`0.1.15`，只支持当前最新正式版，旧版本不保证）解耦。**T3 Code 常规小版本适配（仅刷新基线哈希与少量定位锚点，不改模块架构）与日常缺陷修复统一递增 `PATCH`（如 `0.2.1`），功能重构或架构级大改版再递增 `MINOR`；已公开发布的 tag 与 ZIP 禁止原地覆写**。
 - **行尾规范**：`install.sh` 必须保持 `LF`，`*.cmd` 必须保持 `CRLF`（`.gitattributes` 约束，单测 `3.7` 强制校验）。
 
 ---
@@ -119,7 +120,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，混淆名（如 `Cs`、`ve`
 | 命令 | 覆盖范围 | 典型耗时 | 使用时机 |
 | --- | --- | --- | --- |
 | `npm run test:unit` | 纯逻辑单测（Suite 1 ~ 3.7，无需安装 T3 Code） | `< 1s` | 改纯算法/CLI 解析/主题校验时快速迭代 |
-| `npm test` | 真实 `0.1.14`（兼容 `0.1.12–0.1.13`）双端全量构建 + 19 补丁/6 外置运行时 + 全部 UI/交互/安全/去遥测/托盘校验（Suite 1 ~ 16） | `~30s` | **每次改动后的默认必跑门禁** |
+| `npm test` | 真实 `0.1.15` 双端全量构建 + 19 补丁/6 外置运行时 + 全部 UI/交互/安全/去遥测/托盘校验（Suite 1 ~ 16） | `~30s` | **每次改动后的默认必跑门禁** |
 | `npm run test:full` | 追加 Suite 17（v0.1.99 跨版本变异压测）与 Suite 18（Linux/macOS 合并单档 + Windows 双端事务回滚矩阵，已采用 `createSlimAsar` 精简真实内容夹具） | `~5min` | 改 `engine`/`resolver`/`asar`/跨端安装事务，或发版打 ZIP 前必跑 |
 
 ### 提交前自检 Checklist

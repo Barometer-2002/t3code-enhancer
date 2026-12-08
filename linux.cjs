@@ -38,13 +38,9 @@ const {
 const { ENHANCER_TAG, T3_BASELINE_VERSION } = require("./lib/version.cjs");
 
 const T3_VERSION = T3_BASELINE_VERSION;
-// SHA-256 of the official v0.1.14 AppImage; v0.1.13 / v0.1.12 hashes are retained for smooth upgrades.
-const APPIMAGE_HASH = "a13648ef0d9298cc6b5d53f4768105750dc089f4a38a78ea27bfa8e48ade7a45";
-const KNOWN_APPIMAGE_HASHES = new Set([
-  APPIMAGE_HASH,
-  "dac1bbe9e93c1a5fb0942332befa998597f6a086232a87766ef5d8235a44f56d",
-  "66b91551571df6d29b55cb590295edf411cff96c95a8feb3f41c3ca595d722e2",
-]);
+// SHA-256 of the official v0.1.15 x86_64 AppImage; only the current stable baseline is supported.
+const APPIMAGE_HASH = "ae074f49116a0312f14274bbed140e36e91fd1fb4d3ff68795970fe9c27333a9";
+const KNOWN_APPIMAGE_HASHES = new Set([APPIMAGE_HASH]);
 const MANAGED_FILE = ".t3code-enhancer-appimage";
 const SHARED_DATA_FILE = ".t3code-enhancer-shared-data";
 const APP_DIRECTORY = "squashfs-root";
@@ -395,7 +391,7 @@ function install(input, options = {}, paths = getLinuxPaths()) {
       const image = path.join(staging, "T3-Code-x86_64.AppImage");
       fs.copyFileSync(source, image, fs.constants.COPYFILE_EXCL);
       assert(KNOWN_APPIMAGE_HASHES.has(digest(fs.readFileSync(image))),
-        `需要官方 T3 Code ${T3_VERSION}（或兼容基线）x86_64 AppImage（SHA-256 不匹配）`);
+        `需要官方 T3 Code ${T3_VERSION} x86_64 AppImage（SHA-256 不匹配）`);
       fs.chmodSync(image, 0o700);
       console.log("解包官方 AppImage 并校验前端补丁…");
       execFileSync(image, ["--appimage-extract"], { cwd: staging, stdio: ["ignore", "ignore", "inherit"] });
