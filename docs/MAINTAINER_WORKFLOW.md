@@ -41,7 +41,7 @@
 巡检仓库 Barometer-2002/t3code-enhancer 的开放 PR（pull_request_list state=open）与开放 Issue（list_issues state=open）：
 1. 【去重与跳过】
    - PR：跳过 Draft PR、带 wip/do-not-merge 标签的 PR，以及已存在对应未合并 integrate/pr-<N>-* 集成 PR 且源 PR headSha 未更新的项。
-   - Issue：调用 read_issue 检查正文、评论与 linkedPullRequests；跳过带 wontfix/duplicate/invalid/wip/do-not-merge/question/needs-info/blocked 标签的项、已关联未合并/已合并 PR（或已有对应 fix|feat|integrate/issue-<N>-* 开放 PR 且后续无新评论）的项，以及维护者已回复且正等待提问者补充信息的项。对仅汇报过、未开 PR 的 Issue，可调用 t3_thread_read 核对本线程近期记录，若 updatedAt 与最新评论无变化则跳过重复分析。
+   - Issue：调用 read_issue 检查正文、评论与 linkedPullRequests；跳过带 wontfix/duplicate/invalid/wip/do-not-merge/question/needs-info/blocked 标签的项、已关联仍开放或已合并 PR（关闭但未合并的不算；或已有对应 fix|feat|integrate/issue-<N>-* 开放 PR 且后续无新评论）的项，以及维护者已回复且正等待提问者补充信息的项。对仅汇报过、未开 PR 的 Issue，可调用 t3_thread_read 核对本线程近期记录，若 updatedAt 与最新评论无变化则跳过重复分析。
    - 若 PR 与 Issue 均无新项需要处理，简短汇报后直接结束。
 2. 【安全与红线硬闸门】
    - 外部 Fork PR：在运行任何本地命令或测试之前，先完整阅读其 diff（pull_request_read include=["body","diff","comments"]）：
@@ -90,9 +90,9 @@
 
 ### 阶段 3：提交给你审查与测试（人工卡点 1）
 
-每次提交给你审查的集成或修复 PR（以及纯排查型 Issue 报告），应包含以下交付物：
+每次提交给你审查的集成或修复 PR，应包含以下交付物（纯排查型 Issue 不开 PR，只在报告中给出根因排查结论、备选方案与建议回复草稿）：
 1. **GitHub Draft PR + T3 Code Review Guide**：通过 `write_pull_request_guides` 生成导览，按模块走查 diff；
-2. **试配/修复摘要**：明确列出原 PR / Issue 诉求、维护者试配或修复改了什么（若为待拍板类 Issue，附根因排查结论、备选方案与建议回复草稿）；
+2. **试配/修复摘要**：明确列出原 PR / Issue 诉求、维护者试配或修复改了什么；
 3. **测试矩阵证据**：`preflight` / `test:unit` / `test` / `test:full` / `test:e2e` 的实跑通过结论与未覆盖的真机边界（如 macOS/Linux 实机桌面托盘）；
 4. **PR 监听接续**：已开启 `watch_pull_request`——你在 GitHub PR 上发表行内 Review 意见或 Request Changes 后，对应线程自动唤醒修复、重跑门禁并回复评论。
 
