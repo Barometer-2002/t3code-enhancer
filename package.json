@@ -1,7 +1,7 @@
 {
   "name": "t3code-enhancer",
-  "version": "0.2.1",
-  "description": "T3 Code 0.1.13（兼容 0.1.12）ChatGPT/Codex 主题与体验强化工具（彻底去遥测 + 同文件折叠与内联 Diff + 加号菜单与双层额度圈 + 工作区小窗/主侧交换 + 后台托盘 + 跨平台分块安装/修复/卸载）",
+  "version": "0.2.4",
+  "description": "T3 Code 0.1.15 ChatGPT/Codex 主题与体验强化工具（彻底去遥测 + 同文件折叠与内联 Diff + 加号菜单与双层额度圈 + 工作区小窗/主侧交换 + 后台托盘 + 跨平台分块安装/修复/卸载）",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -13,6 +13,7 @@
     "install-enhancer": "node cli.cjs install",
     "repair": "node cli.cjs repair",
     "uninstall-enhancer": "node cli.cjs uninstall",
+    "adapt:probe": "node scripts/adapt-probe.cjs",
     "preflight": "node scripts/preflight.cjs",
     "release:pack": "node scripts/pack-release.cjs",
     "release:publish": "node scripts/publish-release.cjs",

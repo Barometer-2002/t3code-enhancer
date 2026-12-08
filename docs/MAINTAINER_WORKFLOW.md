@@ -1,6 +1,6 @@
 # 维护者自动化流水线与发版指南
 
-本文档沉淀 `t3code-enhancer` 的五段式维护工作流：**自动巡检（社区 PR / Issue / 上游新版）→ 隔离 Worktree 试配与修复 → 提交审查与测试 → 提交前门禁 → Review 修复与发版**。
+本文档沉淀 `t3code-enhancer` 的五段式维护工作流：**自动巡检（社区 PR / Issue / 上游新版）→ 隔离 Worktree 试配与修复 → 提交审查与测试 → 提交前门禁 → Review 修复与发版**。上游版本适配的硬性规范、四道门禁与验收清单见 **[UPGRADE_ADAPTATION.md](UPGRADE_ADAPTATION.md)**，本文只描述流水线操作。
 
 整套流程采用**双层混合架构**：
 - **GitHub Actions（[ci.yml](../.github/workflows/ci.yml)）**：对所有 PR 与 `main` / `v*` push 运行只读、跨平台（Ubuntu / macOS / Windows）的 `preflight --ci`、`verify --unit` 与发行包干跑验包；
@@ -12,6 +12,7 @@
 
 | 命令 | 用途 | 适用阶段 |
 | :--- | :--- | :--- |
+| `node scripts/adapt-probe.cjs` | 只读试配探测，输出每个补丁的兼容层级与失败原因 | 上游发新版后第一步 |
 | `npm run preflight -- --skip-tests` | 秒级静态门禁（依赖/登记/Marker/行尾/文档/Git diff） | 每次提交前快速自检 |
 | `npm run preflight -- --ci` | CI 门禁（静态检查 + `verify --unit`） | 无本机 T3 Code 时 / GitHub Actions |
 | `npm run preflight` | 标准门禁（静态检查 + `test:unit` + `test`） | PR 试配与合入前默认门禁 |
@@ -23,6 +24,8 @@
 | `npm run release:publish -- --execute` | 推送 `main`、创建并推送 `v<ver>` tag、创建 GitHub **Draft** Release | 确认无误后执行发版 |
 
 > **安全边界**：`release:publish` 默认加 `--draft`（草稿），且强拦截本地/远端已存在的同名 tag，杜绝原地覆写已公开版本。预览版（`-alpha.N` / `-beta.N` / `-preview.N` / `-rc.N`）会自动附带 `--prerelease`。
+
+> Windows PowerShell 会吞掉 `npm run xxx -- --flag` 里的参数。带参数时直接用 `node scripts/<脚本>.cjs --flag`。
 
 ---
 
@@ -65,20 +68,21 @@
 #### 模板 B：上游 `pingdotgg/t3code` 新版本自动巡检
 
 ```text
-检查上游仓库 pingdotgg/t3code 的最新 Release 版本，并与当前 lib/version.cjs 中的 T3_BASELINE_VERSION（以及本机已安装的 T3 Code 版本）对比：
-1. 若无更新版本，简短汇报当前版本已对齐即可结束。
-2. 若发现上游新版且本机已有对应安装包：
-   - 先运行只读探测（node cli.cjs status），记录哪些补丁降级为 auto-adapted 或定位失败，以及上游 Release Notes 中与主题/遥测/额度/布局相关的变更；
-   - 在隔离 worktree 创建分支 feat/t3code-<newVersion>，刷新基线哈希与必要语义锚点，更新 T3_BASELINE_VERSION 与文档说明（不改模块架构时按 PATCH 递增版本号规划，先不打 tag）；
-   - 运行 npm run preflight -- --full --e2e 验证通过后，推送 Draft PR 并生成 PR Review Guide 交给我审查和测试，严禁自动合入或覆盖本机运行中的生产 ASAR。
-3. 若上游已发版但本机尚未升级客户端，整理上游变更影响评估与待办清单汇报给我即可。
+检查 pingdotgg/t3code 的最新正式版（忽略 nightly），与 lib/version.cjs 的 T3_BASELINE_VERSION 对比。
+1. 没有更新版本：一句话汇报后结束。
+2. 有新版但本机客户端还没升级到该版本：汇报 Release Notes 中涉及主题/遥测/额度/布局/时间线的改动，结束。
+3. 有新版且本机已升级：按 docs/UPGRADE_ADAPTATION.md 的“快速试配清单”执行，分支名 feat/t3code-<版本>。
+   - 允许：改代码、测试、文档，本地提交。
+   - 禁止：推送、建 PR、合并、打 tag、发版、覆盖运行中的 ASAR。
+4. 汇报：adapt-probe 结论、修了哪些锚点、测试结果、人工必看清单中需要我确认的项、更新后的 docs/RELEASE_PLAN.md。
+   同一补丁修两轮仍失败时停下，说明卡点。
 ```
 
 ---
 
 ### 阶段 2：隔离 Worktree 试配规范
 
-- **绝不污染主工作区 `main`**：所有社区 PR 集成、Issue 修复与上游版本试配都在独立 worktree 进行（如 `integrate/pr-9-fix-tray`、`fix/issue-10-speed-tiers` 或 `feat/t3code-0.1.14`）。
+- **绝不污染主工作区 `main`**：所有社区 PR 集成、Issue 修复与上游版本试配都在独立 worktree 进行（如 `integrate/pr-9-fix-tray`、`fix/issue-10-speed-tiers` 或 `feat/t3code-<newVersion>`）。
 - **绝不触碰运行中的生产 ASAR**：Windows 上测试统一通过 `tests/verify.cjs`（临时副本构建）与 `tests/e2e-real.cjs`（临时 `server.asar` + 脱敏环境变量 + 无头 Chrome）完成。
 - **单分支收敛**：若社区 PR 本身干净且基于最新 `main`，可直接在该 PR 分支上审查合入；若需要解决冲突、补齐 `MARKER`/单测/三端兼容，则统一沉淀在 `integrate/pr-<N>-<slug>` 集成 PR 中，保留原作者 commit 或 `Co-authored-by`。对于可自动定位的社区 Issue，同样以独立的 `fix/issue-<N>-<slug>` / `feat/issue-<N>-<slug>` Draft PR 交付，正文中关联 `Closes #<N>` 或 `Refs #<N>`，避免未经审查直接公开评论或关闭 Issue。
 
@@ -131,8 +135,8 @@
    npm run release:publish
    npm run release:publish -- --execute
    ```
-   - 校验分支、工作区干净、本地与远端无重名 tag、发版说明内 SHA-256 与 ZIP 一致；
-   - 推送 `main` 与 annotated tag `vX.Y.Z`，在 GitHub 创建 **Draft Release**（预览版自动带 `--prerelease`）；
+   - 校验分支、工作区、本地与远端 tag、发版说明中的 ZIP SHA-256，并逐文件核对 ZIP 与待发布 Git 提交的内容。打包后提交了源码变更时，重新打包并更新发版说明。
+   - 将已校验的提交推送至发版分支，给同一提交打 annotated tag `vX.Y.Z`，随后在 GitHub 创建 **Draft Release**（预览版自动带 `--prerelease`）。
    - **人工卡点**：在 GitHub Release 网页最后核对一遍附件、SHA-256 与正文，点击 **Publish release**。
 5. **本机实机更新验证**：
    - 彻底退出正在运行的 T3 Code（包含右下角系统托盘图标）；
