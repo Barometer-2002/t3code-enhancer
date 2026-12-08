@@ -18,6 +18,7 @@
 - 侧栏搜索、新聊天、会话行统一 32px 行高与 8px 圆角；主阅读栏保持 T3 原生 768px 内容列。
 - **0.1.14 结构适配**：`sidebar-draft-row` / `sidebar-row-folder` 复用白色激活卡片节奏；折叠态 WorkRow 的空第二个容器用 `:empty { display:none }` 隐藏，避免每条工具行下方多出空框；展开态 `div.pb-2.ms-1` 外层清零 padding/边框/背景，让内层卡片独占边框，避免双层框；详情块使用 `data-thread-details-block-id`。
 - **PR 汇总卡**：`data-pull-request-summary-scroll` / `data-pull-request-summary-section` 使用 13px 主行、12px 辅助与 `--cx-line-soft` 分隔线；`--diffs-line-height` 按 `--diffs-font-size × 1.8`。
+- **整轮改动卡**：时间线运行时的 `.t3e-turn-changes` 使用 `.875rem` 字号、`.5rem` 圆角、主题分隔线及宿主增删配色。桌面对照待验。
 - **字体栈**：启用主题时，界面用 Segoe UI + Noto Sans SC，后备 Microsoft YaHei UI 等，与 Codex Windows 对话区实测一致。输入框单独设置的字体和宿主指定的等宽字体继续生效。
 - **灰度渲染与像素对齐**：`body { will-change: transform; }` 取得灰度抗锯齿；会话列左外边距取整、行内边距固定 4px。
 - **过程行图标**：16px；终端、锤子、铅笔用 CSS `d:` 换成接近 Codex 的外形。

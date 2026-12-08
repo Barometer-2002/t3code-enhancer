@@ -4069,9 +4069,8 @@ function verifyFilesChangesExplorer(asar) {
     collapsedDirs: { src: true },
     onToggleDir: () => {},
     normSelected: "src/a.ts",
-    onOpenFile: () => {},
-    openInDiffTitle: "Diff",
-    openAllChanges: () => {},
+    onOpenDiff: () => {},
+    revealChangeLabel: "Jump to first change",
   });
   assert.equal(collapsedTree[0].props.children[0].props["aria-expanded"], true, "Active search must auto-expand collapsed directories");
   const props = { environmentId: "env", cwd: "/repo", allFilesNode: {} };
@@ -4119,6 +4118,9 @@ function verifyFilesChangesExplorer(asar) {
   const branchStatus = "branch-status";
   const branchPreview = "branch-preview";
   const scopes = [];
+  const opened = [];
+  const openedPanels = [];
+  const filePanelState = { byThreadKey: { "env:thread": { surfaces: [] } }, open: (_ref, panel) => openedPanels.push(panel) };
   const branchRuntime = loadRuntimeModule("files-explorer-ui").exports.createFilesExplorerRuntime({
     React: {
       Fragment: Symbol("Fragment"),
@@ -4140,13 +4142,21 @@ function verifyFilesChangesExplorer(asar) {
         ] } }
       : { data: { workingTree: { files: [{ path: "added.ts", insertions: 2, deletions: 0 }] }, branchChanges: { baseRef: "main", insertions: 3, deletions: 1 } } },
     diffPanelStore: { getState: () => ({ selectGitScope: (_ref, scope) => scopes.push(scope) }) },
-    rightPanelStore: { getState: () => ({ open() {} }) },
+    rightPanelStore: { getState: () => filePanelState },
   });
   const branchLayout = branchRuntime.T3FilesChangesLayout({
     environmentId: "env",
     cwd: "/repo",
     threadRef,
     allFilesNode: {},
+    onOpenFile: (relativePath) => {
+      const id = `file:${relativePath}`;
+      opened.push(relativePath);
+      filePanelState.byThreadKey["env:thread"] = {
+        activeSurfaceId: id,
+        surfaces: [{ id, kind: "file", relativePath, revealRequestId: opened.length }],
+      };
+    },
   });
   const branchNodes = [];
   const walkBranch = (node) => {
@@ -4163,8 +4173,21 @@ function verifyFilesChangesExplorer(asar) {
   const rowOf = (name) => branchRows.find((row) => JSON.stringify(row).includes(name));
   assert(JSON.stringify(rowOf("added.ts")).includes("is-add"), "A new file must be marked as added");
   assert(JSON.stringify(rowOf("branch.ts")).includes("is-mod"), "A modified branch file must not be marked as added");
-  for (const name of ["added.ts", "branch.ts"]) rowOf(name).props.children[1].props.onClick();
-  assert.deepEqual(scopes, ["unstaged", "branch"], "A branch-only file must open the branch diff scope");
+  const nativePreview = {};
+  for (const [name, button, reveal] of [["added.ts", 0, false], ["branch.ts", 1, true]]) {
+    rowOf(name).props.children[button].props.onClick();
+    const relativePath = opened.at(-1);
+    assert.equal(relativePath, name === "branch.ts" ? "src/branch.ts" : name);
+    const filePanel = { threadRef, relativePath, revealRequestId: opened.length };
+    const content = branchRuntime.T3FilePreviewContent({ filePanel, preview: nativePreview });
+    assert.equal(content.props.comparison.path, relativePath);
+    assert.equal(content.props.comparison.reveal, reveal);
+    assert.equal(branchRuntime.T3FilePreviewContent({ filePanel: { ...filePanel, revealRequestId: 99 }, preview: nativePreview }), nativePreview);
+  }
+  assert.deepEqual(scopes, [], "Changed file rows must keep the independent Changes scope");
+  assert.deepEqual(openedPanels, []);
+  branchNodes.find((node) => node.props?.className === "t3e-fe-all-changes-btn").props.onClick();
+  assert.deepEqual(openedPanels, ["diff"], "All changes must still open the independent Changes panel");
   assert.equal(treeScans, 1);
   assert.equal(typeof expandAllSyncRef.current, "function", "T3FilesChangesLayout must register expandAllSyncRef callback");
   expandAllSyncRef.current(false);

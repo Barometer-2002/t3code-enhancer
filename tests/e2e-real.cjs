@@ -90,11 +90,13 @@ async function run() {
     git("config", "user.email", "e2e@example.invalid");
     git("config", "user.name", "E2E");
     git("config", "core.autocrlf", "false");
-    fs.writeFileSync(path.join(project, "branch-only.md"), "# Branch coverage\n");
+    const branchLines = ["# Branch coverage", ...Array.from({ length: 8 }, (_, i) => `Unchanged line ${i + 1}`), "Previous branch text."];
+    fs.writeFileSync(path.join(project, "branch-only.md"), branchLines.join("\n") + "\n");
     git("add", ".");
     git("commit", "-qm", "init");
     git("switch", "-qc", "feature/e2e");
-    fs.appendFileSync(path.join(project, "branch-only.md"), "Committed on the feature branch.\n");
+    branchLines.splice(-1, 1, "Committed on the feature branch.", ...Array.from({ length: 80 }, (_, i) => `New branch line ${i + 1}`));
+    fs.writeFileSync(path.join(project, "branch-only.md"), branchLines.join("\n") + "\n");
     git("commit", "-qam", "branch edit");
     fs.writeFileSync(path.join(project, "sample-e2e.txt"), "hello t3code-enhancer\nchanged line\n");
     fs.writeFileSync(path.join(project, "new-feature.ts"), "export const e2e = true;\n");
@@ -515,6 +517,25 @@ async function checkWorkspace(evaluate, page) {
   await page("Input.insertText", { text: "Run the fixture file-edit turn." });
   await key("Enter", "Enter", 13);
   await until("completed fixture turn", () => evaluate("document.body.textContent.includes('Fixture edit completed.')"));
+  const turnCard = '.t3e-turn-changes';
+  await until("finished turn changes card", () => exists(turnCard + ' button[aria-expanded="false"]'));
+  assert.equal(await evaluate(`document.querySelectorAll('${turnCard}').length`), 1);
+  assert.equal(await evaluate(`document.querySelector('${turnCard} .t3e-turn-changes-name').textContent`), "1 changed file");
+  assert.equal(await evaluate(`document.querySelector('${turnCard} .t3e-turn-changes-stats').textContent`), "+1−1");
+  await click(turnCard + ' button[aria-expanded="false"]', { scroll: true });
+  const changedFile = turnCard + ' button[title="sample-e2e.txt"]';
+  await until("expanded turn changes file", () => exists(changedFile));
+  assert.equal(await evaluate(`document.querySelectorAll('${turnCard} button[title]').length`), 1);
+  assert.equal(await evaluate(`document.querySelector('${changedFile} .t3e-turn-changes-stats').textContent`), "+1−1");
+  await capture("conversation-turn-changes");
+  await click(changedFile, { scroll: true });
+  await until("turn file opened in Diff", () => evaluate(`(() => {
+    const panel = document.querySelector('[data-right-panel-tabbar]')?.closest('[data-preview-panel-mode]');
+    return panel?.textContent.includes('Latest turn') && panel.textContent.includes('sample-e2e.txt');
+  })()`));
+  await click('[aria-label="Toggle right panel"]');
+  await until("turn diff closed", async () => !await exists('[data-right-panel-tabbar]'));
+  console.log("Turn changes card shows net line totals, expands, and opens the file in Latest turn Diff");
   const turnToggle = '[data-timeline-row-kind="turn-fold"] button[aria-expanded]';
   await until("finished turn toggle", () => exists(turnToggle));
   if (await exists(turnToggle + '[aria-expanded="false"]')) await click(turnToggle, { scroll: true });
@@ -566,24 +587,98 @@ async function checkWorkspace(evaluate, page) {
     ["new-feature.ts", true],
     ["sample-e2e.txt", false],
   ]);
-  const branchBadge = await evaluate(`(() => {
-    const row = Array.from(document.querySelectorAll('.t3e-fe-file-row')).find(el => el.querySelector('.t3e-fe-file-name').textContent === 'branch-only.md');
-    const r = row.querySelector('.t3e-fe-badge').getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  })()`);
   await capture("workspace-branch-and-working-tree");
-  await clickAt(branchBadge);
-  await until("branch comparison and line statistics", () => evaluate(`(() => {
-    const tabs = document.querySelector('[data-right-panel-tabbar]');
-    const panel = tabs?.closest('[data-preview-panel-mode]') ?? tabs?.parentElement;
-    // 0.1.15 renders each diff file header inside a shadow root.
+  async function clickChangedFile(name, target) {
+    const point = await evaluate(`(() => {
+      const row = Array.from(document.querySelectorAll('.t3e-fe-file-row')).find(el =>
+        el.getClientRects().length && el.querySelector('.t3e-fe-file-name').textContent === ${JSON.stringify(name)});
+      const control = row.querySelector(${JSON.stringify(target)});
+      control.scrollIntoView({ block: 'nearest' });
+      const r = control.getBoundingClientRect();
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, hit: control.contains(hit), coveredBy: hit?.tagName };
+    })()`);
+    assert(point.hit, "Changed-file control not clickable: " + JSON.stringify({ name, target, ...point }));
+    await clickAt(point);
+  }
+  const readFileDiff = `(() => {
+    const panel = document.querySelector('[data-t3e-file-diff="branch-only.md"]');
+    const viewport = panel?.querySelector('[data-t3e-file-diff-scroll]');
+    const shadow = Array.from(viewport?.querySelectorAll('*') ?? [], el => el.shadowRoot).find(Boolean);
+    const removed = shadow?.querySelector('[data-line][data-line-type="change-deletion"]');
+    const added = shadow?.querySelector('[data-line][data-line-type="change-addition"]');
+    if (!added || !removed) return null;
+    const first = shadow.querySelector('[data-line][data-line-type^="change-"]');
+    return {
+      branch: panel.textContent.includes('main'),
+      added: added.textContent,
+      removed: removed.textContent,
+      offset: first.getBoundingClientRect().top - viewport.getBoundingClientRect().top,
+      lineHeight: first.getBoundingClientRect().height,
+      viewportHeight: viewport.clientHeight,
+      scrollTop: viewport.scrollTop,
+      maxScrollTop: viewport.scrollHeight - viewport.clientHeight,
+      trees: Array.from(document.querySelectorAll('[data-file-browser-panel] .t3e-fe-sec-hdr[aria-expanded="true"]'))
+        .filter(el => el.getClientRects().length).length,
+    };
+  })()`;
+  await clickChangedFile("branch-only.md", ".t3e-fe-file-main");
+  await until("branch diff in Files with both trees", async () => {
+    const diff = await evaluate(readFileDiff);
+    return diff?.branch && diff.trees === 2 && diff.added.includes("Committed on the feature branch")
+      && diff.removed.includes("Previous branch text") && diff.offset > 10 && diff.scrollTop === 0;
+  });
+  const initialDiff = await evaluate(readFileDiff);
+  const preScrollTop = Math.min(initialDiff.maxScrollTop, Math.ceil(initialDiff.offset + initialDiff.lineHeight + 24));
+  assert(preScrollTop > initialDiff.offset + initialDiff.lineHeight, "Fixture must allow scrolling past the first changed line");
+  await evaluate(`document.querySelector('[data-t3e-file-diff-scroll]').scrollTo({ top: ${preScrollTop}, behavior: 'instant' })`);
+  await until("first changed line is above the visible diff before the badge click", async () => {
+    const diff = await evaluate(readFileDiff);
+    return diff?.offset + diff?.lineHeight < -10 && Math.abs(diff.scrollTop - preScrollTop) <= 2;
+  });
+  const beforeReveal = await evaluate(readFileDiff);
+  const expectedTop = Math.max(0, Math.min(beforeReveal.maxScrollTop, beforeReveal.scrollTop + beforeReveal.offset));
+  await clickChangedFile("branch-only.md", ".t3e-fe-badge");
+  let revealed;
+  await until("badge scrolls the same Files pane to the first changed line", async () => {
+    revealed = await evaluate(readFileDiff);
+    return revealed?.trees === 2 && Math.abs(revealed.scrollTop - expectedTop) <= 2 &&
+      revealed.offset >= -2 && revealed.offset + revealed.lineHeight <= revealed.viewportHeight + 2;
+  }).catch(error => {
+    throw new Error(error.message + ": " + JSON.stringify({ beforeReveal, expectedTop, revealed }));
+  });
+  console.log("Files badge revealed the first changed line with both trees preserved");
+  await capture("workspace-file-branch-diff");
+  await click('[data-t3e-file-diff] button');
+  await until("normal file preview restores both trees", () => evaluate(`(() => {
+    return !document.querySelector('[data-t3e-file-diff]') &&
+      document.querySelectorAll('[data-file-browser-panel] .t3e-fe-sec-hdr[aria-expanded="true"]').length === 2;
+  })()`));
+  await click('.t3e-fe-all-changes-btn');
+  const diffScope = '[aria-label^="Diff scope: "]';
+  await until("All changes opens the separate Changes panel", async () => await exists(diffScope) &&
+    !await evaluate(`Array.from(document.querySelectorAll('[data-file-browser-panel]')).some(el => el.getClientRects().length)`));
+  if (!await exists('[aria-label="Diff scope: Changes"]')) {
+    await click(diffScope);
+    const branchScopePoint = `(() => {
+      const option = Array.from(document.querySelectorAll('[role="menuitemradio"]'))
+        .find(el => el.textContent.trim() === 'Changes' && el.getClientRects().length);
+      if (!option) return null;
+      const r = option.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`;
+    await until("branch scope menu", () => evaluate(branchScopePoint));
+    await clickAt(await evaluate(branchScopePoint));
+  }
+  await until("branch comparison and line totals in Changes", () => evaluate(`(() => {
+    const panel = document.querySelector('[data-right-panel-tabbar]')?.closest('[data-preview-panel-mode]');
     const deepText = node => node ? (node.shadowRoot ? deepText(node.shadowRoot) : '') +
       (node.nodeType === 3 ? node.textContent : Array.from(node.childNodes, deepText).join('')) : '';
-    const diffText = deepText(panel);
-    return ['main', 'branch-only.md', '+4', '-1'].every(text => diffText.includes(text));
+    const text = deepText(panel);
+    return ['main', 'branch-only.md', '+84', '-2'].every(value => text.includes(value));
   })()`));
-  await capture("workspace-branch-diff");
-  console.log("Three speed tiers, keyboard attachment, repeated-file grouping, branch-only/working-tree rows and branch diff totals passed");
+  console.log("Three speed tiers, keyboard attachment, repeated-file grouping and in-place file diff and reveal passed");
 }
 
 run().catch(error => { console.error(error.message); process.exitCode = 1; });

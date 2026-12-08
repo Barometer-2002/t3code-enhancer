@@ -4,12 +4,13 @@
 
 ## 1. 定位
 
-`timeline` 解决两件事：
+`timeline` 覆盖三项功能：
 
 1. **折叠联动**：收起父级（回合 / 尝试 / 工具组）时，同步清空该分支下所有下级展开状态，不影响同级其他回合。
 2. **同文件折叠**：连续读/写同一文件时，把重复条目折叠为单行摘要，汇总行号/增删统计；外层计数去重。
+3. **整轮改动汇总**：最终回复下方展示该轮 Git 检查点的文件数、增删和逐文件跳转。
 
-- 主补丁：`lib/patches/timeline-collapse.cjs`（Marker `T3_TIMELINE_CASCADE_V11`）
+- 主补丁：`lib/patches/timeline-collapse.cjs`（Marker `T3_TIMELINE_CASCADE_V13`）
 - 摘要补丁：`timeline-collapse-summary`（Marker `T3_TIMELINE_SUMMARY_V5`）
 - 运行时：`lib/runtime/timeline-ui.mjs`
 - 目标：`ReadOnlyThreadTimeline-*.js`（主）、`session-logic-*.js`（摘要）
@@ -21,6 +22,7 @@
 - 一级工具列表平铺，不再套娃；二级输出才使用盒子/滚动容器。
 - 连续的文件读取或编辑操作按路径折叠为一行摘要，显示读取次数与范围，或编辑次数与增删统计。宿主归类为命令执行的 PowerShell 读取仍显示为命令行。
 - 点击折叠行可展开子项；点击文件改动条目仍可打开 Diff（与 inline-diff 模块协作）。
+- 有文件改动的已完成轮次显示一张默认收起的汇总卡。展开列表后，点击文件会打开本轮 Diff 并定位该文件。
 - 时间线活动行统一 14px 字号、4–6px 间距节奏，与 Codex 过程树对齐（详见 [DESIGN_SPEC.md §3.5](../DESIGN_SPEC.md#35-图标线宽与过程行)）。
 
 ## 3. 实现结构
@@ -34,6 +36,7 @@
 - **0.1.14 契约**：工具组 props 从 `disclosureAnchorKey` 改名为 `anchorKey`，`onToggleWorkEntry` 从三参改为单参；平铺版工具组必须按 `anchorKey` 解构并用 `onToggleEntry:(key)=>toggle(key)`，`aria-label` 使用宿主编译消息 `{$_hash:"ba2e438fdf4bed98",$_tree:"Tool calls"}`，不能直接传裸字符串给 gt-react 的 `useGT`。
 - **统计导入**：`checkpointSummaries`、`checkpointDiff`、`parseCheckpointDiff`、`reviewQueries`、`useQuery` 五项独立解析（0.1.14 已部分并入 `issuePresentation`，`useQuery` 谓词为 `dataUpdatedAt:` / `isPending:`）；任一失败必须显式报错，不能再用一个大 `try/catch` 全部置空。
 - 用平铺版工具组替换原组件，注入 `t3RenderSameFileChildren`，并用 `mountRuntime` 挂载 `timeline-ui`。
+- 在最终回复元信息的两种挂载位置接入整轮改动卡。从宿主检查点摘要读取文件和统计，按仓库相对路径定位文件。检查点只下发合计或截断文件表时，展开卡片会按需读相邻检查点之间的 Diff。
 
 ### 3.2 摘要补丁
 
@@ -67,6 +70,7 @@
 
 - 主补丁：`THREAD_TIMELINE` 指纹 + `includes: ["Tool calls", "turn-fold:", "attempt-fold:"]`。
 - 关键结构：工具组组件、`data-v2-item-type`、`fallbackName`、`rotate-90`、`timestampFormat`、disclosure handlers 块、`rows` 投影锚点、`workGroupViewState`、`useStableCallback` 导入。
+- 整轮改动卡：两个共用同一宿主组件的最终回复元信息挂载点，其中一个为 `alwaysVisible`。同时核对检查点汇总、`selectTurn` 与右侧面板的 `open` 动作。
 - 摘要补丁：`session-logic` 中的路径键数组、`extractFn`、`We` 计数函数、`V` 工具输入提取器、`Be` 读取详情提取器。
 - 新增/改名路径字段时，必须同时更新摘要补丁的 `T3_PATH_KEYS` 与运行时 `t3NormFilePath`。
 
@@ -78,11 +82,12 @@
 | Suite 12.5 `verify014Contracts` | `anchorKey`、单参 `onToggleWorkEntry`、`Tool calls` 编译消息、五项统计导入、唯一 `T3ReviewQueries` 导入 |
 | Suite 2 ~ 4 | 构建产物中的 `timeline-ui` 资产、桥接绑定、Marker |
 | Suite 17 | 跨版本变异下语义定位与 auto-adapt |
+| `test:e2e` C18 | 完成轮次后显示一张汇总卡，核对本轮净增删，展开并打开对应文件的轮次 Diff |
 
 ## 7. 边界与风险
 
 - 折叠逻辑依赖宿主投影形状；若新版把 `turnItems` 改成不同结构，`disclosureIds` 会失效，必须补映射而不是硬改 id。
 - 同文件折叠只处理连续条目；跨回合/跨工具组的同文件不合并，避免误导。
 - 文件路径大小写敏感平台（Linux）不能强制小写全部；当前只对 Windows 盘符路径做小写。
-- T3 Code 0.1.14 删掉了回复末尾的改动汇总卡（文件列表与增删合计），本项目还没有替代实现。
+- T3 Code 0.1.12 通过上游 [#41317](https://github.com/pingdotgg/t3code/pull/41317) 移除原生卡片。Enhancer 在 0.1.15 基线恢复该入口，统计范围沿用 T3 Code 的整轮检查点。
 - 折叠组缺少逐条增删数据时，当前会回退到轮次检查点或工作区差异。带有既存工作区变更的隔离测试中，两个编辑子项各显示 `+1/-1`，折叠组显示 `+2/-1`。验收见 [C04](../FUNCTIONAL_COVERAGE.md#对话时间线diff-与文件综合统计)。
