@@ -69,7 +69,7 @@
 | Suite 16 `verifyFilesChangesExplorer` | 树归一化、搜索展开、三段 DOM 结构、展开全部同步；工作区干净但分支有提交时仍渲染 changed-files 行 |
 | 隔离 E2E | 文件名显示分支 Diff，徽标定位第一处改动，右侧两棵树保持可见 |
 | Suite 2 ~ 4 | `files-explorer-ui` 资产、桥接、Marker |
-| Suite 17 | 宿主 FileDiff 改名后仍可构建并链接；缺失或出现两个语义候选时须报错 |
+| Suite 17 | 宿主 FileDiff 改名后仍可构建并链接；相同文案但错误导出的 chunk 会被排除；缺失或出现两个有效候选时须报错 |
 
 ## 7. 边界与风险
 

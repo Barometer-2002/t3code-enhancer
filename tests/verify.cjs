@@ -7,7 +7,7 @@ const { execFileSync } = require("node:child_process");
 const { runInNewContext, createContext, runInContext } = require("node:vm");
 
 const { readAsar, readEntryBuffer, findUniqueEntry, getAsarAppVersion, writePatchedAsar, validateScriptSyntax, digest } = require("../lib/asar.cjs");
-const { verifyInjectedScope, findEntryBySpec, findPatchTarget, createPatchContext, resolveRelativeKey } = require("../lib/resolver.cjs");
+const { verifyInjectedScope, findPatchTarget, createPatchContext, resolveRelativeKey } = require("../lib/resolver.cjs");
 const { collectTopLevelBindings, findUndeclaredIdentifiers, findEnclosingFunction, tokenize, parseImports } = require("../lib/js-ast.cjs");
 const { ALL_PATCHES, selectPatches, applicablePatchesForArchive, inspectArchive, summarizeModuleStates, resolvePristineBaseline, buildPatchedArchive, getLinuxAsarCandidates, getAsarPaths, getArchiveTargetPaths, isLinuxAppRunning, parseCliArgs, buildDelegatedArgs, isThemeOnlySelection, shouldDelegateToLinux, shouldDelegateToMacos, isMacosBundleAsarPath, resolveCanonicalPath, assertSafeAsarTargets, runAsarTransaction, matchesSelectedPatches, getArchiveCompatibilityTier, cmdInstall, cmdRepair, cmdUninstall } = require("../cli.cjs");
 const { PACKS, PRESETS, resolveInstallPlan, parsePlatformArgs } = require("../lib/packs.cjs");
@@ -4366,6 +4366,11 @@ function packAsarHeader(header) {
 
 const SLIM_EXTRA_CHUNKS_RE = /^apps\/server\/dist\/client\/assets\/(?:vcs|query|diffPanelStore|rightPanelStore|entities|queries|diffRendering|observeIntersection|useOpenLink)-[\w-]+\.js$/;
 
+function resolveFileDiffKey(asar, host = findPatchTarget(asar, filesChangesExplorer)) {
+  const ctx = createPatchContext(asar, host, host.content.toString("utf8"));
+  return resolveRelativeKey(host.key, filesChangesExplorer.ensureFileDiffImport(ctx).specifier);
+}
+
 // Build a slim real-content ASAR containing only package metadata, patch target chunks, their
 // 1-hop relative imports (+ export * re-exports), and ensureChunkImport sibling chunks.
 // Preserves 100% real T3 Code JS content & SHA-256 entry integrity while avoiding ~245 MB of
@@ -4376,11 +4381,11 @@ function createSlimAsar(baseAsar, patches, outputPath) {
     if (baseAsar.byKey.has(meta)) keys.add(meta);
   }
   const targetKeys = [];
-  let needsFileDiff = false;
+  let filePanel;
   for (const p of patches) {
     try {
       const target = findPatchTarget(baseAsar, p);
-      if (p === filesChangesExplorer) needsFileDiff = true;
+      if (p === filesChangesExplorer) filePanel = target;
       if (target && !keys.has(target.key)) {
         keys.add(target.key);
         targetKeys.push(target.key);
@@ -4391,8 +4396,8 @@ function createSlimAsar(baseAsar, patches, outputPath) {
     if (SLIM_EXTRA_CHUNKS_RE.test(rec.key)) keys.add(rec.key);
   }
   // FilePreviewPanel gains this import only when patched, so its pristine imports omit it.
-  if (needsFileDiff) {
-    keys.add(findEntryBySpec(baseAsar, filesChangesExplorer.fileDiffSpec, "FileDiff fixture").key);
+  if (filePanel) {
+    keys.add(resolveFileDiffKey(baseAsar, filePanel));
   }
   for (const k of targetKeys) {
     const rec = baseAsar.byKey.get(k);
@@ -4539,6 +4544,8 @@ function createServerMutant(baseAsar, outputPath) {
     const renamed = renameIdentifier(t, analyticsMake, "make$999");
     return /\bBoolean\$1\b/.test(renamed) ? renameIdentifier(renamed, "Boolean$1", "BoolCfg$99") : renamed;
   });
+  // Same diagnostic in another chunk must not qualify without the FileDiff export.
+  add(settings, (t) => t + '\nexport const unrelatedDiagnostic = "FileDiff: EditContext is not attached";\n');
   add(workflow, (t) => `${t}\n// t3code v${MUTANT_VERSION} content-hash drift\n`);
   add(threadRoute, (t) => {
     const fnNames = [...t.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]).filter((n) => n.length <= 3);
@@ -4614,7 +4621,7 @@ function createServerMutant(baseAsar, outputPath) {
     }
   }
   const renames = [
-    [findEntryBySpec(baseAsar, filesChangesExplorer.fileDiffSpec, "FileDiff fixture").key, sibling(threadRoute, "changeViewer-MUT99999.js")],
+    [resolveFileDiffKey(baseAsar), sibling(threadRoute, "changeViewer-MUT99999.js")],
     [runtimeLayer, sibling(runtimeLayer, "runtimeLayer-MUT99999.mjs")],
     [workflow, sibling(workflow, "WorkflowStore-MUT99999.mjs")],
     [settings, sibling(settings, "SettingsPanels-MUT99999.js")],
@@ -4680,13 +4687,13 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
   try {
     // 17.1 Mutated v0.1.99 server archive: renamed chunks, renamed minified identifiers, shifted memo slots.
     const serverMutant = createServerMutant(serverBaseline.asar, path.join(tmpRoot, "server-0.1.99.asar"));
-    const viewer = findEntryBySpec(serverMutant.asar, filesChangesExplorer.fileDiffSpec, "renamed FileDiff");
-    assert(viewer.key.endsWith("/changeViewer-MUT99999.js"));
-    const otherEntries = serverMutant.asar.entries.filter((entry) => entry.key !== viewer.key);
-    const viewerRecord = serverMutant.asar.byKey.get(viewer.key);
-    const duplicate = { ...viewerRecord, key: viewer.key.replace("changeViewer", "secondViewer") };
+    const viewerKey = resolveFileDiffKey(serverMutant.asar);
+    assert(viewerKey.endsWith("/changeViewer-MUT99999.js"));
+    const otherEntries = serverMutant.asar.entries.filter((entry) => entry.key !== viewerKey);
+    const viewerRecord = serverMutant.asar.byKey.get(viewerKey);
+    const duplicate = { ...viewerRecord, key: viewerKey.replace("changeViewer", "secondViewer") };
     for (const [entries, expected] of [[otherEntries, /found 0 across/], [[...otherEntries, viewerRecord, duplicate], /found 2 across/]]) {
-      assert.throws(() => findEntryBySpec({ ...serverMutant.asar, entries }, filesChangesExplorer.fileDiffSpec, "FileDiff"), expected);
+      assert.throws(() => resolveFileDiffKey({ ...serverMutant.asar, entries }), expected);
     }
     const mutantInspected = inspectArchive(serverMutant.path);
     assertAutoAdapted(mutantInspected, serverMutant.patches.length, "server mutant");
