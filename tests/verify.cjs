@@ -7,7 +7,7 @@ const { execFileSync } = require("node:child_process");
 const { runInNewContext, createContext, runInContext } = require("node:vm");
 
 const { readAsar, readEntryBuffer, findUniqueEntry, getAsarAppVersion, writePatchedAsar, validateScriptSyntax, digest } = require("../lib/asar.cjs");
-const { verifyInjectedScope, findPatchTarget, createPatchContext, resolveRelativeKey } = require("../lib/resolver.cjs");
+const { verifyInjectedScope, findEntryBySpec, findPatchTarget, createPatchContext, resolveRelativeKey } = require("../lib/resolver.cjs");
 const { collectTopLevelBindings, findUndeclaredIdentifiers, findEnclosingFunction, tokenize, parseImports } = require("../lib/js-ast.cjs");
 const { ALL_PATCHES, selectPatches, applicablePatchesForArchive, inspectArchive, summarizeModuleStates, resolvePristineBaseline, buildPatchedArchive, getLinuxAsarCandidates, getAsarPaths, getArchiveTargetPaths, isLinuxAppRunning, parseCliArgs, buildDelegatedArgs, isThemeOnlySelection, shouldDelegateToLinux, shouldDelegateToMacos, isMacosBundleAsarPath, resolveCanonicalPath, assertSafeAsarTargets, runAsarTransaction, matchesSelectedPatches, getArchiveCompatibilityTier, cmdInstall, cmdRepair, cmdUninstall } = require("../cli.cjs");
 const { PACKS, PRESETS, resolveInstallPlan, parsePlatformArgs } = require("../lib/packs.cjs");
@@ -4376,9 +4376,11 @@ function createSlimAsar(baseAsar, patches, outputPath) {
     if (baseAsar.byKey.has(meta)) keys.add(meta);
   }
   const targetKeys = [];
+  let needsFileDiff = false;
   for (const p of patches) {
     try {
       const target = findPatchTarget(baseAsar, p);
+      if (p === filesChangesExplorer) needsFileDiff = true;
       if (target && !keys.has(target.key)) {
         keys.add(target.key);
         targetKeys.push(target.key);
@@ -4387,6 +4389,10 @@ function createSlimAsar(baseAsar, patches, outputPath) {
   }
   for (const rec of baseAsar.entries) {
     if (SLIM_EXTRA_CHUNKS_RE.test(rec.key)) keys.add(rec.key);
+  }
+  // FilePreviewPanel gains this import only when patched, so its pristine imports omit it.
+  if (needsFileDiff) {
+    keys.add(findEntryBySpec(baseAsar, filesChangesExplorer.fileDiffSpec, "FileDiff fixture").key);
   }
   for (const k of targetKeys) {
     const rec = baseAsar.byKey.get(k);
@@ -4608,6 +4614,7 @@ function createServerMutant(baseAsar, outputPath) {
     }
   }
   const renames = [
+    [findEntryBySpec(baseAsar, filesChangesExplorer.fileDiffSpec, "FileDiff fixture").key, sibling(threadRoute, "changeViewer-MUT99999.js")],
     [runtimeLayer, sibling(runtimeLayer, "runtimeLayer-MUT99999.mjs")],
     [workflow, sibling(workflow, "WorkflowStore-MUT99999.mjs")],
     [settings, sibling(settings, "SettingsPanels-MUT99999.js")],
@@ -4673,6 +4680,14 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
   try {
     // 17.1 Mutated v0.1.99 server archive: renamed chunks, renamed minified identifiers, shifted memo slots.
     const serverMutant = createServerMutant(serverBaseline.asar, path.join(tmpRoot, "server-0.1.99.asar"));
+    const viewer = findEntryBySpec(serverMutant.asar, filesChangesExplorer.fileDiffSpec, "renamed FileDiff");
+    assert(viewer.key.endsWith("/changeViewer-MUT99999.js"));
+    const otherEntries = serverMutant.asar.entries.filter((entry) => entry.key !== viewer.key);
+    const viewerRecord = serverMutant.asar.byKey.get(viewer.key);
+    const duplicate = { ...viewerRecord, key: viewer.key.replace("changeViewer", "secondViewer") };
+    for (const [entries, expected] of [[otherEntries, /found 0 across/], [[...otherEntries, viewerRecord, duplicate], /found 2 across/]]) {
+      assert.throws(() => findEntryBySpec({ ...serverMutant.asar, entries }, filesChangesExplorer.fileDiffSpec, "FileDiff"), expected);
+    }
     const mutantInspected = inspectArchive(serverMutant.path);
     assertAutoAdapted(mutantInspected, serverMutant.patches.length, "server mutant");
     const byId = new Map(mutantInspected.modules.map((m) => [m.id, m]));
