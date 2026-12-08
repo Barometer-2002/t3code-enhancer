@@ -7,7 +7,7 @@
 **让 T3 Code 更接近 ChatGPT 桌面版**<br/>
 更顺眼的整体界面 · 更干净的隐私去遥测 · 后台系统托盘 · 更顺手的对话与多浮窗工作区
 
-<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/version-v0.2.2-7c3aed?style=flat-square" alt="Version" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.13"><img src="https://img.shields.io/badge/T3_Code-0.1.13-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
+<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/version-v0.2.4-7c3aed?style=flat-square" alt="Version" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.15"><img src="https://img.shields.io/badge/T3_Code-0.1.15-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
 
 **[⬇ 下载最新正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** · [实机演示](#实机演示) · [核心体验](#核心体验) · [快速开始](#快速开始) · [按需搭配](#按需搭配) · [AI 定制主题](#ai-一键安装与主题定制) · [文档导航](#文档导航)
 
@@ -19,13 +19,13 @@
 
 开发者可在 Windows 上运行 `npm run test:e2e`，从本机原版归档构建独立测试实例，复查主题切换、启动台及浮窗交互。运行条件和截图方式见[浏览器测试说明](docs/ARCHITECTURE.md#独立浏览器测试windows)。
 
-以下动图录制于 T3 Code `0.1.12` 客户端（界面体验同样适配当前 `0.1.13`，点击图片可放大查看）：
+以下动图录制于 T3 Code `0.1.12` 客户端（界面体验同样适配当前 `0.1.15`，点击图片可放大查看）：
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <strong>整体界面重塑与双模主题</strong><br/>
-      <sub>明暗双模 ChatGPT App 风格、<code>1.35px</code> 图标线宽与侧栏/新建页重构 · <a href="docs/FEATURES.md#1-整体界面重塑与双模主题">详情</a></sub><br/><br/>
+      <sub>明暗双模 ChatGPT App 风格、分级图标线宽（<code>1.35–1.65px</code>）与侧栏/新建页重构 · <a href="docs/FEATURES.md#1-整体界面重塑与双模主题">详情</a></sub><br/><br/>
       <img src="assets/showcase/theme.gif" alt="ChatGPT App 风格主题与整体界面展示" width="100%" />
     </td>
     <td width="50%" valign="top">
@@ -55,12 +55,12 @@
 | 体验模块 | 带来什么变化 | 详情 |
 | --- | --- | --- |
 | **ChatGPT App 双模主题与布局** | 明暗双模主题自动激活、浅灰侧栏与卡片化主画布、侧栏常驻搜索与独立「新聊天」、顺手的新建对话吸底布局 | [详情](docs/FEATURES.md#1-整体界面重塑与双模主题) |
-| **全局视觉效果优化** | 全界面图标物理线宽统一 `1.35px`、正文/代码/时间线排版与间距对齐、圆角表单与胶囊工具栏、文件预览/浏览器/终端与状态卡质感统一 | [详情](docs/FEATURES.md#全局视觉效果优化) |
+| **全局视觉效果优化** | 按渲染尺寸分级的图标线宽（`1.35 / 1.5 / 1.55 / 1.65px`，对齐 Codex 有效笔画）、正文/代码/时间线排版与间距对齐、圆角表单与胶囊工具栏、文件预览/浏览器/终端与状态卡质感统一 | [详情](docs/FEATURES.md#全局视觉效果优化) |
 | **右下角后台系统托盘** | 点 `×` 隐藏到托盘不中断长任务，单击立刻唤回，右键随时切换「直接退出」或彻底关闭 | [详情](docs/FEATURES.md#2-右下角后台系统托盘) |
 | **全链路隐私与去遥测** | 关闭匿名上报、停止读取本机 Claude / Codex 账号文件，并在桌面端拦截遥测域名 | [说明](docs/PRIVACY_AND_SECURITY.md) |
-| **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（最高档星空流光）、`5h/7d` 双环额度与底栏实时 `tok/s` | [详情](docs/FEATURES.md#4-输入框模型面板与实时统计) |
+| **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（最高档星空流光）、Standard / Fast / Ultrafast 速度档位与 Ultracode 开关、`5h/7d` 双环额度、机器负载三环与底栏实时 `tok/s` | [详情](docs/FEATURES.md#4-输入框模型面板与实时统计) |
 | **对话时间线与行内 Diff** | 同文件连续读写自动折叠去重，对话内点击直出红绿语法高亮 Diff，文件栏升级为三段变更视图 | [详情](docs/FEATURES.md#5-对话时间线行内-diff-与文件栏) |
-| **工作区启动台与多浮窗** | 新标签页搜索栏与单键启动、标签拖出变可缩放浮窗、全屏主对话状态胶囊、`Alt+S` 一键左右互换 | [详情](docs/FEATURES.md#6-工作区启动台多浮窗与左右互换) |
+| **工作区启动台与多浮窗** | 侧栏常驻搜索与最近搜索历史、新标签页搜索栏与单键启动、标签拖出变可缩放浮窗、全屏主对话状态胶囊、`Alt+S` 一键左右互换 | [详情](docs/FEATURES.md#6-工作区启动台多浮窗与左右互换) |
 
 ## 快速开始
 
@@ -119,8 +119,8 @@ node cli.cjs uninstall                                # 一键还原官方原版
 ## 平台支持
 
 - **Windows（官方桌面版）** — ✅ 已实测，安装前自动保留原版备份。
-- **Linux x86_64（AppImage / `.deb` / 解包版）** — ✅ 已实测，AppImage 默认独立目录运行、互不干扰。
-- **macOS（官方 `.app`）** — ✅ 已在 Apple Silicon 实测（默认生成独立副本，不动官方原版）；Intel Mac 尚待反馈。
+- **Linux x86_64（AppImage / `.deb` / 解包版）** — 早期版本实测过，`0.1.15` 仅构建测试；AppImage 默认独立目录运行、互不干扰。
+- **macOS（官方 `.app`）** — `0.1.12` 时在 Apple Silicon 实测过，`0.1.15` 仅构建测试（默认生成独立副本，不动官方原版）；Intel Mac 尚待反馈。
 
 ## 文档导航
 
@@ -128,9 +128,15 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 - **[安装与使用教程](使用教程.md)** — 分平台安装步骤、日常升级、修复与一键还原
 - **[功能详解](docs/FEATURES.md)** — 整体界面重塑、后台系统托盘、全部功能亮点与快捷键速查
+- **[功能验收表](docs/FUNCTIONAL_COVERAGE.md)** — 按实际操作列出功能、验证依据和待验场景
 - **[隐私与安全说明](docs/PRIVACY_AND_SECURITY.md)** — 修改范围边界、5 层去遥测明细、明文代码审计与备份机制
 - **[CLI 命令参考](docs/CLI_REFERENCE.md)** — 全部子命令、选项参数、自由搭配与测试命令速查
 - **[常见问题与排查](docs/TROUBLESHOOTING.md)** — 按现象直给解法（托盘、统计口径、升级兼容、反馈模板）
+- **[设计规范](docs/DESIGN_SPEC.md)** — Codex 桌面版视觉基准、色阶/字号/间距/图标线宽与偏差登记
+- **[文档索引与维护规则](docs/README.md)** — 全部文档的分工与更新约定
+- **[产品规格](docs/PRODUCT_SPEC.md)** — 产品边界、模块组合、预设与验收标准
+- **[模块文档](docs/modules/)** — 各模块的设计意图、实现结构、升级锚点与测试映射
+- **[升级适配规范](docs/UPGRADE_ADAPTATION.md)** — T3 Code 新版本适配的硬性流程与验收清单
 - **[架构蓝图](docs/ARCHITECTURE.md)** · **[开发者指南](AGENTS.md)** — 内部架构、补丁映射与维护约定
 
 ## 说明与许可
@@ -143,10 +149,10 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 ## 版本号规范与客户端适配规则
 
-本项目遵循语义化版本（SemVer 2.0.0），由 [lib/version.cjs](lib/version.cjs) 与 [package.json](package.json) 统一管理。当前源码版本为 **`v0.2.2`**，执行 `node cli.cjs --version` 可查看本地版本。
+本项目遵循语义化版本（SemVer 2.0.0），由 [lib/version.cjs](lib/version.cjs) 与 [package.json](package.json) 统一管理。当前源码版本为 **`v0.2.4`**，执行 `node cli.cjs --version` 可查看本地版本。
 
 - **小版本（`0.x.y`，如 `v0.2.1`）**：包含自身缺陷修复、样式/跨主题调整、文档修订，以及**对 T3 Code 客户端的常规小版本适配**（仅刷新基线哈希与少量定位锚点，不改模块架构与补丁集）。
 - **中版本（`0.x.0`，如 `v0.2.0`、`v0.3.0`）**：新增或重构功能模块（`PACKS` / `PRESETS` 变化）、重构外置运行时，或适配导致多补丁重写、不再兼容上一代架构的 T3 Code 大改版。
 - **主版本（`x.0.0`）**：工具自身底层机制或 CLI/配置格式发生不兼容换代。
 - **预览版（`vMAJOR.MINOR.PATCH-<alpha|beta|preview|rc>.<N>`）**：仅在大改版转正前的公开试测阶段使用，验证收口后转正为正式版并更新 GitHub `Latest`；已公开的标签与发行包不原地覆写，入口下载链接固定指向 `/releases/latest`。
-- 工具版本号与所适配的官方 T3 Code 基线版本（`0.1.13`，向后兼容 `0.1.12`）相互独立。
+- 工具版本号与所适配的官方 T3 Code 基线版本（`0.1.15`）相互独立。只支持当前最新正式版，旧版本不保证；T3 Code `0.1.13` 请用 [`v0.2.2`](https://github.com/Barometer-2002/t3code-enhancer/releases/tag/v0.2.2)。

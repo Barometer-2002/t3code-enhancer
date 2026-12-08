@@ -59,8 +59,8 @@ const userDataPatch = {
     pathRegex: /^apps\/desktop\/dist-electron\/main\.cjs$/,
     includes: ['current: "t3code-v2",'],
   },
-  originalHash: "80eb399935ad079a3f3084ca6da80dd495fbe9b69f473831819361223a50c559",
-  knownHashes: ["3767e3a14ef66756b8e404e11a2a472bb22c1993f710b932653f24bd29f50cdd"],
+  originalHash: "f38432c46b1a08f36d3f9a1002f5a777dadc88c89c018585181679ea0229b1a7",
+  knownHashes: ["80eb399935ad079a3f3084ca6da80dd495fbe9b69f473831819361223a50c559", "3767e3a14ef66756b8e404e11a2a472bb22c1993f710b932653f24bd29f50cdd"],
   apply(text) {
     const anchor = 'current: "t3code-v2",';
     assert.equal(text.split(anchor).length, 2, "无法唯一定位 userData 目录名");

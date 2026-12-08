@@ -317,6 +317,27 @@ function checkDocsAlignment(repoRoot) {
     errors.push(`AGENTS.md 未同步当前基线版本 ${T3_BASELINE_VERSION}`);
   }
 
+  // docs/ARCHITECTURE.md 的补丁映射表必须与实际 Marker 双向一致，防止文档随补丁迭代漂移。
+  const architecture = fs.readFileSync(path.join(repoRoot, "docs", "ARCHITECTURE.md"), "utf8");
+  const documentedMarkers = new Set();
+  for (const line of architecture.split("\n")) {
+    if (!/^\|\s*\d+\s*\|/.test(line)) continue;
+    for (const m of line.matchAll(/`(T3_[A-Z0-9_]+_V\d+)`/g)) documentedMarkers.add(m[1]);
+  }
+  const actualMarkers = new Set();
+  const patchDir = path.join(repoRoot, "lib", "patches");
+  for (const file of fs.readdirSync(patchDir).filter((name) => name.endsWith(".cjs"))) {
+    for (const marker of extractMarkersFromPatchSource(fs.readFileSync(path.join(patchDir, file), "utf8"))) {
+      actualMarkers.add(marker);
+    }
+  }
+  for (const marker of documentedMarkers) {
+    if (!actualMarkers.has(marker)) errors.push(`docs/ARCHITECTURE.md 映射表 Marker ${marker} 在 lib/patches 中不存在（文档已过期）`);
+  }
+  for (const marker of actualMarkers) {
+    if (!documentedMarkers.has(marker)) errors.push(`补丁 Marker ${marker} 未登记到 docs/ARCHITECTURE.md 映射表`);
+  }
+
   return {
     ok: errors.length === 0,
     errors,

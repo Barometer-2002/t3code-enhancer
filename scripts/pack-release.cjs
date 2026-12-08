@@ -437,7 +437,7 @@ function tagExists(repoRoot, tag) {
 function buildReleaseNotesTemplate({ versionTag, isPrerelease, zipName, fileCount, byteSize, sha256 }) {
   const channelLabel = isPrerelease ? "预览版（`Prerelease`）" : "正式版（`Latest`）";
   return [
-    `\`${versionTag}\` 为 **${channelLabel}**，适配 T3 Code \`${T3_BASELINE_VERSION}\`（向后兼容 \`0.1.12\`）。`,
+    `\`${versionTag}\` 为 **${channelLabel}**，适配 T3 Code \`${T3_BASELINE_VERSION}\`（只支持当前基线；T3 Code 0.1.13 请用 \`v0.2.2\`）。`,
     "",
     "> **升级提示**：此前已安装旧版的用户，彻底退出 T3 Code（含系统托盘）后，下载解压本版并运行 `repair.cmd` / `node cli.cjs repair`（Linux / macOS 运行 `./install.sh repair`）即可无缝升级，保留原有模块方案。",
     "",
