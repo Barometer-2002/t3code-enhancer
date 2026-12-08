@@ -4,7 +4,7 @@
 
 **文档体系（改代码前先读对应文档）**：
 
-- **[docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md)** — 视觉与交互设计唯一准则。所有配色、字号、间距、圆角、图标线宽、卡片形态的争议，以 Codex 桌面版 `webview.asar` 实测值裁决；历史对话只解释意图，旧文档不得覆盖实测结论。
+- **[docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md)** — 视觉与交互设计唯一准则。用 Codex 桌面窗口确定目标，用 `webview.asar` 追溯生效样式。验收按文档要求采集两端实际窗口，历史记录用于解释设计意图。
 - **[docs/CODEX_THEME_SPEC.md](docs/CODEX_THEME_SPEC.md)** — Codex 主题硬性检查表：三层边界、0.1.14 字号/WorkRow/侧栏行/Shadow DOM 适配规则；改主题或 UI 运行时前必读。
 - **[docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md)** — 产品边界、模块组合、预设、非目标与验收标准。
 - **[docs/modules/](docs/modules/)** — 每个功能模块的设计意图、用户可见行为、实现结构、升级锚点、测试映射与边界。
@@ -17,7 +17,7 @@
 
 - **零外部依赖**：仅使用 Node.js `>= 20` 内置模块，严禁引入 `dependencies` 或打包器依赖。
 - **修改范围红线**：所有功能仅通过本地 ASAR 静态重打包、外置零混淆 ESM 运行时与主题 JSON 生效；**禁止改动 AI Agent 核心执行引擎、模型通信协议与用户会话/工作区数据结构**。
-- **视觉唯一准则**：任何主题或 UI 运行时改动，配色、字号、间距、圆角、图标线宽、卡片形态一律以 **Codex 桌面版实测值** 为准（[docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md)）；历史实现或旧文档与实测冲突时，以实测为准，并在偏差登记中说明原因。
+- 主题或 UI 运行时改动先读 [设计规范](docs/DESIGN_SPEC.md) 与 [主题检查表](docs/CODEX_THEME_SPEC.md)。遇到颜色、字形清晰度、行距或排版争议，按 [桌面渲染验收](docs/DESIGN_SPEC.md#桌面渲染验收) 对照 Codex 与 T3 Code 实际窗口。将源码值、截图取样、隔离浏览器测试、桌面窗口实测按各自证据范围记录，桌面证据缺失时标为待验。
 - **三端归档形态差异（切忌按平台硬编码）**：
   - **Windows**：双档分离（`server.asar` 含 17 项服务端/前端补丁，`app.asar` 含 2 项桌面主进程补丁），默认由 `getArchiveTargetPaths()` 自动成对处理；显式 `--asar` 单档只改目标文件并提示跳过的跨端补丁。
   - **Linux（AppImage / `.deb`）与 macOS**：单档合并 `app.asar`（同时含 `apps/server/*` 与 `apps/desktop/*`）。必须始终用 `applicablePatchesForArchive()` 按归档内容过滤补丁。

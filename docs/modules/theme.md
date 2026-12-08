@@ -14,11 +14,15 @@
 
 - 明暗双模 ChatGPT App 风格；主工作区是浮在浅灰侧栏上的圆角卡片，无硬顶栏分隔线。
 - 全界面图标按渲染尺寸使用 1.35 / 1.5 / 1.55 / 1.65px 四档物理线宽（不是单一 1.35px）。
-- **字号跟随 T3 外观滑块**：字号统一使用 rem 或 `var(--font-size-code, …)`，不再写死 `13.5px / 12.5px` 等小数字号；0.1.14 的 `<html>` 根字号由「界面字号」控制，代码块跟随「代码字号」。
+- **字号跟随 T3 外观滑块**。字号使用 rem 或宿主变量。0.1.14 的 `<html>` 根字号由「界面字号」控制，代码块跟随「代码字号」。
 - 侧栏搜索、新聊天、会话行统一 32px 行高与 8px 圆角；主阅读栏保持 T3 原生 768px 内容列。
 - **0.1.14 结构适配**：`sidebar-draft-row` / `sidebar-row-folder` 复用白色激活卡片节奏；折叠态 WorkRow 的空第二个容器用 `:empty { display:none }` 隐藏，避免每条工具行下方多出空框；展开态 `div.pb-2.ms-1` 外层清零 padding/边框/背景，让内层卡片独占边框，避免双层框；详情块使用 `data-thread-details-block-id`。
 - **PR 汇总卡**：`data-pull-request-summary-scroll` / `data-pull-request-summary-section` 使用 13px 主行、12px 辅助与 `--cx-line-soft` 分隔线；`--diffs-line-height` 按 `--diffs-font-size × 1.8`。
-- **字体栈**：主题优先 `"OpenAI Sans"`（Codex 自带字体，可从 `webview.asar` 提取后在本机安装；未安装时自动回退 Segoe UI / Microsoft YaHei UI）。等宽字体按 Codex 顺序 `"SF Mono" → "SFMono-Regular" → Menlo → Consolas → "Liberation Mono"`，不再以 `ui-monospace` / `Cascadia Mono` 打头。
+- **字体栈**：启用主题时，界面用 Segoe UI + Noto Sans SC，后备 Microsoft YaHei UI 等，与 Codex Windows 对话区实测一致。输入框单独设置的字体和宿主指定的等宽字体继续生效。
+- **灰度渲染与像素对齐**：`body { will-change: transform; }` 取得灰度抗锯齿；会话列左外边距取整、行内边距固定 4px。
+- **过程行图标**：16px；终端、锤子、铅笔用 CSS `d:` 换成接近 Codex 的外形。
+- **阅读排版**：根字号 15px 时，正文和气泡为 14px / 22.75px，正文普通段距为 14px。展开的思考内容与正文同字号、同行高，墨色稍浅。增删行数（工具栏、文件列表、时间线）统一用正文字体、12px 与等宽数字。Windows 顶部窗口栏高度跟随系统标题栏（托盘补丁将其设为 32px，未装时为 40px）。左右互换后外圆角在左侧工作区面板上。运行中与已完成的工作耗时、工具组和命令子项共用 14px / 22px 的过程字号与墨色。行尾时间戳用 12px / 18px。展开的子项按 24px 最小行高加 9px 间隔排布（行距 33px）。运行中的单行命令图标与标签垂直居中。侧栏标题为 14px / 20px。普通阅读文字使用零额外字距。输入框跟随提示词字号，行内代码跟随正文比例，代码块和 Shell 使用独立代码字号和 1.5 倍行高。
+- Windows 工作区的会话工具栏和右栏标签栏共用 42px 行高，按钮仍为 28px。
 - `+` 菜单、用量/上下文浮层、模型面板、思考深度滑块使用统一的 288px 宽度、14px 圆角、8px 行底纹语言。
 - 输入框单行 22px 圆角，多行随高度增长；底部托架与输入框上沿齐平贴合。
 - 卸载时精准恢复用户原本的 `defaultTheme` 与主题时间戳；用户自制同名主题先备份，不静默覆盖。
@@ -30,40 +34,26 @@
 | 层 | 边界 | 内容 | 可替换性 |
 | --- | --- | --- | --- |
 | Layer 1 官方稳定层 | `/* === LAYER 1: ... */` 起，到 `/* === LAYER 2: ... */` 前 | 只使用 T3 Code 官方主题文档白名单选择器：配色 token、图标线宽、Markdown 排版、代码块、表单四态 | `--official` 截断此处生成纯官方主题；不得引用增强组件类名 |
-| Layer 2 面板精修层 | `/* === LAYER 2: ... */` 之后 | 侧栏层次、活动树一级平铺、文件预览/浏览器/终端、改动摘要卡 | 允许随 T3 版本调整；必须使用稳定 data 属性或官方 token |
+| Layer 2 面板精修层 | `/* === LAYER 2: ... */` 之后 | 侧栏层次、活动树一级平铺、文件预览/浏览器/终端 | 允许随 T3 版本调整；必须使用稳定 data 属性或官方 token |
 | Layer 3 组件伴生层 | Layer 2 之后、由 `/* 3.x */` 注释分区 | `+` 菜单、行内 Diff、三段文件栏、启动台、新聊天托架等增强组件 | 只能配合本工具的补丁/运行时；不得依赖混淆类名 |
 
 **铁律**：两条边界注释不能删改；`extractOfficialTheme()` 依赖它们截断。Layer 1 不得写入 `.t3e-*` 选择器。
 
 ## 4. 主题与 `--cx-*` 变量
 
-Layer 2/3 组件统一使用 `--cx-*` 变量，而不是散落硬编码色值：
+在 T3 Code 的「设置 → 外观」复制 **ChatGPT App**，再在副本里编辑浅色和深色配色。主题 CSS 从宿主提供的 `--app-theme-*` 读取颜色，组件仍统一使用 `--cx-*`。默认色值以主题 JSON 的 `colors` 和 `variants.dark` 为准。
 
-| 变量 | Light | Dark |
+| 区域 | T3 Code 颜色角色 | CSS 变量 |
 | --- | --- | --- |
-| `--cx-ink-1` | `#0D0D0D` | `#ECECEC` |
-| `--cx-ink-2` | `#46464E` | `#B8B8C0` |
-| `--cx-ink-3` | `#66666E` | `#94949E` |
-| `--cx-ink-4` | `#9A9AA2` | `#6A6A74` |
-| `--cx-surface` | `#FFFFFF` | `#212121` |
-| `--cx-side` | `#F9F9F9` | `#171717` |
-| `--cx-card` | `#F7F7F8` | `#171717` |
-| `--cx-chip` | `#ECECEF` | `#2F2F32` |
-| `--cx-bubble` | `#F4F4F5` | `#2F2F32` |
-| `--cx-hover` | `rgba(0,0,0,.045)` | `rgba(255,255,255,.06)` |
-| `--cx-selected` | `#EBEBED` | `#2F2F32` |
-| `--cx-line` | `rgba(0,0,0,.08)` | `rgba(255,255,255,.095)` |
-| `--cx-line-soft` | `rgba(0,0,0,.055)` | `rgba(255,255,255,.06)` |
-| `--cx-rail` | `rgba(0,0,0,.10)` | `rgba(255,255,255,.13)` |
-| `--cx-rail-hover` | `rgba(0,0,0,.24)` | `rgba(255,255,255,.28)` |
-| `--cx-accent` | `#2563EB` | `#60A5FA` |
-| `--cx-accent-hover` | `#1D4ED8` | — |
-| `--cx-accent-bright` | `#3B82F6` | — |
-| `--cx-accent-soft` | `rgba(37,99,235,.10)` | — |
-| `--cx-link` | `#2563EB` | — |
-| `--cx-send-bg` / `--cx-send-fg` | `#0D0D0D` / `#FFFFFF` | `#FFFFFF` / `#0D0D0D` |
+| 正文、过程和计时、占位 | `messageForeground`、`secondaryLabel`、`placeholder` | `--cx-prose`、`--cx-process`、`--cx-ink-4` |
+| 工具栏图标、侧栏次级文字 | `toolbarControlForeground`、`sidebarMutedForeground` | `--cx-ink-2`、`--cx-ink-3` |
+| 主背景、侧栏、卡片、气泡 | `canvas`、`sidebar`、`codeBackground`、`messageSurface` | `--cx-surface`、`--cx-side`、`--cx-card`、`--cx-bubble` |
+| Shell 底色和文字 | `terminalBackground`、`terminalForeground` | `--cx-shell-bg`、`--cx-shell-ink` |
+| 强调色、发送按钮 | `accent`、`messageAction`、`messageActionForeground` | `--cx-accent`、`--cx-send-bg`、`--cx-send-fg` |
+| 选中、悬停、边线 | `sidebarRowSelected`、`sidebarRowHover`、`border` | `--cx-selected`、`--cx-hover`、`--cx-line` |
+| 警告、错误和删除 | `warning*`、`error*` | `--cx-warning*`、`--cx-error*` |
 
-与 Codex 基准的偏差（更深的次级墨色、不同的强调蓝、深色主文本非纯白）登记在 [DESIGN_SPEC.md §4.3](../DESIGN_SPEC.md#43-当前偏差登记必须显式记录)。改这些值前先复核，不要“顺手调”。
+需要单独调某个组件时，可在副本的 CSS 末尾追加 `:root { --cx-process: #6b7280; }`，深色可用 `.dark` 覆盖。T3 Code 0.1.14 的颜色编辑器没有独立的 Diff 新增色，使用 `--cx-diff-add` 和 `--cx-diff-add-ink` 自定义。
 
 ## 5. 托管与事务
 
@@ -90,8 +80,9 @@ Layer 2/3 组件统一使用 `--cx-*` 变量，而不是散落硬编码色值：
 | --- | --- |
 | `tests/verify.cjs` Suite 1 | 主题三层分离、`--official` 提取、边界注释 |
 | Suite 3.x | 主题托管识别、历史哈希白名单、备份/恢复 |
-| Suite 10 / 14 | 主题在真实构建产物中的关键选择器与样式标记 |
-| `tests/e2e-real.cjs` | 五款内置主题切换、明暗模式、侧栏/启动台/窄窗视觉 |
+| Suite 12.5 / 14 / 16 | 主题在真实构建产物中的关键选择器与样式标记 |
+| `tests/e2e-real.cjs` | 隔离 T3 服务与无界面 Chromium 的主题切换、明暗模式、侧栏、启动台和窄窗布局 |
+| [桌面渲染验收](../DESIGN_SPEC.md#桌面渲染验收) | 两端实际窗口、同文叠加、颜色取样、实际字体与完整组件布局 |
 
 ## 8. 边界与风险
 
@@ -99,3 +90,4 @@ Layer 2/3 组件统一使用 `--cx-*` 变量，而不是散落硬编码色值：
 - Layer 1 写入增强类名会导致 `--official` 主题混入无效选择器，必须评审。
 - 用户自制主题与官方主题可能同名；托管识别只能靠元数据/哈希，不能靠变量名弱匹配。
 - 深色主题下 `--cx-*` 的透明度叠层要单独复核，不能直接复用浅色值。
+- 宿主会静默丢弃超过 100000 字符的主题 CSS。当前长度接近上限，新增规则前要先腾空间。

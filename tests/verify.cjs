@@ -531,9 +531,11 @@ function verifyCrossPlatformCliUnit() {
     let symlinkCreated = false;
     try {
       fs.symlinkSync(bundleRes, aliasDir, process.platform === "win32" ? "junction" : "dir");
+      // Hardened Windows hosts create the junction but refuse to traverse it (untrusted mount point).
+      fs.statSync(aliasAsar);
       symlinkCreated = true;
     } catch (err) {
-      if (!["EPERM", "EACCES"].includes(err?.code)) throw err;
+      if (!["EPERM", "EACCES", "UNKNOWN"].includes(err?.code)) throw err;
     }
     if (symlinkCreated) {
       assert.equal(isMacosBundleAsarPath(aliasAsar), true, "Real symlinked Resources alias must resolve canonical macOS bundle path");
@@ -978,9 +980,10 @@ function verifyCrossPlatformCliUnit() {
     let settingsSymlinkCreated = false;
     try {
       fs.symlinkSync(realSettingsPath, linkSettingsPath, "file");
+      fs.statSync(linkSettingsPath); // Same untrusted-link restriction as the directory alias above.
       settingsSymlinkCreated = true;
     } catch (err) {
-      if (!["EPERM", "EACCES"].includes(err?.code)) throw err;
+      if (!["EPERM", "EACCES", "UNKNOWN"].includes(err?.code)) throw err;
     }
     if (settingsSymlinkCreated) {
       const symTx = prepareThemeTransaction(symDataDir, { createSettingsIfMissing: true });
@@ -1063,8 +1066,7 @@ function floatingRuntimeIsExternal(asar) {
   return hostWithRuntime(asar, workspaceFloatingPanels).assets.some((a) => /\/t3e-floating-panels-ui-[0-9a-f]{8}\.js$/.test(a.key));
 }
 
-// Once workspace-floating-panels ships its UI as external t3e-*.js assets (floating-panels-ui + tab-bar-ui), the host chunks
-// only hold the generated bridges, so the legacy inline-source extraction in Suites 5-8 and 10 no longer applies.
+// The floating-panel UI ships as external t3e-*.js assets (floating-panels-ui + tab-bar-ui); host chunks only hold the bridges.
 function verifyExternalFloatingRuntime(asar) {
   const host = hostWithRuntime(asar, workspaceFloatingPanels);
   const tabHost = hostWithRuntime(asar, workspaceFloatingPanels.tabBarPatch);
@@ -1074,7 +1076,7 @@ function verifyExternalFloatingRuntime(asar) {
   assert(tabHost.text.includes(workspaceFloatingPanels.tabBarPatch.marker) && /\bcreateTabBarRuntime\b/.test(tabHost.text), "Tab bar chunk must emit the createTabBarRuntime bridge");
   verifyRuntimeAssets(asar, ["floating-panels-ui", "tab-bar-ui"]);
   const plain = (value) => JSON.parse(JSON.stringify(value));
-  const ui = loadRuntimeModule("floating-panels-ui").exports;
+  const ui = loadRuntimeModule("floating-panels-ui", { URL }).exports;
   const tabs = loadRuntimeModule("tab-bar-ui").exports;
   assert.deepEqual(plain(ui.workspaceFloatFrame({ x: 120, y: 80, width: 360, height: 240 }, { width: 800, height: 600 }, "move", 1000, -1000)), { x: 432, y: 8, width: 360, height: 240 });
   assert.deepEqual(plain(ui.workspaceSnapFrame({ x: 20, y: 200, width: 300, height: 200 }, { width: 800, height: 600 })), { x: 8, y: 200, width: 300, height: 200 });
@@ -1093,7 +1095,9 @@ function verifyExternalFloatingRuntime(asar) {
     "Layout swap control must live in the panel top toolbar instead of a floating pill on the vertical divider");
   assert.match(host.text, /T3PanelToolbar,\{fullscreen:[\w$]+,sheet:[\w$]+,maximize:/,
     "T3PanelToolbar must receive sheet prop to hide layout swap in compact sheet mode");
-  assert.match(host.text, /cornerRadius=floating\?\([\w$.]+\.cornerRadius\|\|13\):[\w$.]+\.cornerRadius/,
+  // 0.1.15 moved the browser presentation into its own chunk; the surface sub-patch owns it.
+  assert.match(hostWithRuntime(asar, workspaceFloatingPanels.previewSurfacePatch).text,
+    /cornerRadius=floating\?\([\w$.]+\.cornerRadius\|\|13\):[\w$.]+\.cornerRadius/,
     "Floating browser presentation must pass rounded inner cornerRadius (13px) to native webview host");
   assert(
     floatAssetText.includes('background: var(--cx-selected, rgba(0, 0, 0, 0.08)) !important;') &&
@@ -1236,17 +1240,12 @@ function verifyExternalFloatingRuntime(asar) {
       "Closing the right panel in v0.1.14+ must suppress auto mini-player for browser previews while keeping device previews"
     );
   }
+  // New-tab launcher address: web and local addresses open directly, other text searches, script URLs are refused.
+  const open = (profile, url) => [profile, url];
+  assert.deepEqual(floatRuntime.T3NavigateBrowser("localhost:5173", open), [undefined, "http://localhost:5173/"]);
+  assert.deepEqual(floatRuntime.T3NavigateBrowser("two words", open), [undefined, "https://duckduckgo.com/?q=two%20words"]);
+  assert.throws(() => floatRuntime.T3NavigateBrowser("javascript:alert(1)", open));
 }
-
-function verifyFloatingPanelPortal(asar) { return verifyExternalFloatingRuntime(asar); }
-
-function verifyWorkspaceToolbar(asar) { return verifyExternalFloatingRuntime(asar); }
-
-function verifyTabDrag(asar) { return verifyExternalFloatingRuntime(asar); }
-
-function verifyNativePreviewPosition(asar) { return verifyExternalFloatingRuntime(asar); }
-
-function verifyResponsiveBrowserLayout(asar) { return verifyExternalFloatingRuntime(asar); }
 
 function verifyInlineEditDetail(asar) {
   const code = findPatchTarget(asar, inlineFileDiff).content.toString("utf8");
@@ -1604,36 +1603,6 @@ function verifyInlineEditDetail(asar) {
   assert.equal(shouldWarnSlow("terminal.open"), true);
 }
 
-function verifyLauncherAddress(asar) {
-  if (floatingRuntimeIsExternal(asar)) return verifyExternalFloatingRuntime(asar);
-  const patch = workspaceFloatingPanels;
-  const chat = findPatchTarget(asar, patch).content.toString("utf8");
-  const openAddress = chat.match(/^function T3NavigateBrowser\([\s\S]+?^\}/m);
-  const previewImport = chat.match(/o as T3ResolveBrowserAddress,s as T3BrowserSearchTemplate\}from"\.\/([^"]+)"/);
-  assert(openAddress && previewImport, "The launcher must reuse the browser address bar resolver");
-  const preview = findUniqueEntry(asar, new RegExp("/" + previewImport[1].replace(".", "\\.") + "$"), "browser address resolver");
-  const resolver = preview.content.toString("utf8").replace(/^import[^;]+;import[^;]+;/, "")
-    .replace(/export\{[^}]+\}[\s\S]*$/, "");
-  const fakeSchema = () => {};
-  const { C: resolve, S: template } = runInNewContext(resolver + "\n({ C, S })", {
-    URL, s: () => false,
-    o: () => () => class extends Error {},
-    i: null, a: null, e: fakeSchema, t: fakeSchema, r: fakeSchema, n: fakeSchema,
-  });
-  const navigate = runInNewContext(openAddress[0] + "\nT3NavigateBrowser", {
-    T3ResolveBrowserAddress: resolve,
-    T3BrowserSearchTemplate: template,
-    T3GetBrowserSettings: () => ({ browserSearchEngine: "custom", browserCustomSearchUrl: "https://search.example/?q=%s" }),
-  });
-  const open = (profileId, url) => [profileId, url];
-  assert.deepEqual(navigate("https://example.com/docs", open), [undefined, "https://example.com/docs"]);
-  assert.deepEqual(navigate("localhost:5173", open), [undefined, "http://localhost:5173/"]);
-  assert.deepEqual(navigate(" 搜索 文件 ", open), [undefined, "https://search.example/?q=%E6%90%9C%E7%B4%A2%20%E6%96%87%E4%BB%B6"]);
-  assert.throws(() => navigate("javascript:alert(1)", open));
-  assert.match(chat, /DA\(\{threadRef:r,openPreview:D,url,\.\.\./);
-  assert.match(chat, /openPreview:e\.openPreview,threadRef:e\.threadRef,url:e\.url/);
-}
-
 function findNodes(node, pred, out = []) {
   if (!node || typeof node !== "object") return out;
   if (Array.isArray(node)) {
@@ -1673,13 +1642,21 @@ function verifyUsageRingsUX(asar) {
   assert.notEqual(bridgeBindings.paceLabels, bridgeBindings.getLimitsUnavailable, "paceLabels and getLimitsUnavailable are different host bindings");
   const { tokenize, parseImports, parseExports, getTopLevelDeclSource } = require("../lib/js-ast.cjs");
   const chatImports = parseImports(tokenize(chat));
-  const runtimeChunkLocals = new Set(
-    chatImports
-      .filter((imp) => /(?:^|\/)runtime-[\w-]+\.js$/.test(imp.specifier))
-      .flatMap((imp) => imp.specifiers.map((s) => s.local))
-  );
-  for (const key of ["resolveAccountLimits", "getWindowLeftPct", "getWindowPace", "getWindowTimeLeft"]) {
-    assert(runtimeChunkLocals.has(bridgeBindings[key]), `${key} must be imported from the host runtime chunk, not a stale fallback name`);
+  // The chunk that hosts the quota helpers moves between releases, so check the imported declaration itself.
+  const quotaHelpers = {
+    resolveAccountLimits: /resetCredits[\s\S]*\.windows\.length|\.windows\.length[\s\S]*resetCredits/,
+    getWindowLeftPct: /Math\.round\(100-Math\.max\(0,Math\.min\(100,/,
+    getWindowPace: /return [\w$]+===null\?null:[\w$]+\([\w$]+\.usedPercent,[\w$]+\)/,
+    getWindowTimeLeft: /Math\.round\(\(1-[\w$]+\)\*100\)/,
+  };
+  for (const [key, shape] of Object.entries(quotaHelpers)) {
+    const imp = chatImports.find((item) => item.specifiers.some((s) => s.local === bridgeBindings[key]));
+    assert(imp, `${key} must be imported from a host chunk, not a stale fallback name`);
+    const imported = imp.specifiers.find((s) => s.local === bridgeBindings[key]).imported;
+    const chunk = entryText(asar, asar.byKey.get(path.posix.join("apps/server/dist/client/assets", path.posix.basename(imp.specifier))));
+    const local = parseExports(chunk).find((ex) => ex.exported === imported)?.local;
+    assert(local, `${key} import does not match an export`);
+    assert.match(getTopLevelDeclSource(chunk, local), shape, `${key} is bound to the wrong host export`);
   }
   // Verify useModelTraits binds to the controller hook (returning selectValue/changeSelect/changeBoolean), not the pure resolver
   const traitsImp = chatImports.find((imp) => imp.specifiers.some((s) => s.local === bridgeBindings.useModelTraits));
@@ -2726,7 +2703,7 @@ function verifyUsageRingsUX(asar) {
   assert.deepEqual(selectedCalls, [{ inst: "ag-2", slug: "claude-opus-4-6-thinking", opts: { focusComposer: false } }]);
   assert.deepEqual(openEvents, [], "Choosing a model must NOT close the popover");
   tree = renderControls();
-  assert(findNodes(tree, (n) => n.props && n.props.className === "t3e-effort-card").length === 1, "Must return to effort view after picking model");
+  assert(findNodes(tree, (n) => n.props && String(n.props.className || "").split(" ").includes("t3e-effort-card")).length === 1, "Must return to effort view after picking model");
 
   // 4) Reset default effort across Codex (select+serviceTier), Claude (high default + fastMode), Antigravity/ACP (caps.currentValue), OpenCode (t3:default), and boolean thinking
   const createStatefulTraitsDriver = (spec) => {
@@ -3225,7 +3202,7 @@ function verifyUsageRingsUX(asar) {
   assert.equal(speedBtnOf(speedTree).props["data-speed-tier"], "fast");
   assert.equal(activeDriver.getOptions().find((o) => o.id === "fastMode")?.value, true);
 
-  // 5f) Model without speed options renders no speed radiogroup and disables top speed button
+  // 5f) Model without speed options renders no speed radiogroup and no top speed button
   activeDriver = createStatefulTraitsDriver({
     provider: "antigravity",
     optionDescriptors: [{ id: "reasoningEffort", type: "select", role: "reasoning", options: [{ id: "high", label: "High", isDefault: true }] }],
@@ -3234,7 +3211,7 @@ function verifyUsageRingsUX(asar) {
   renderFn = activeDriver.resetRender("gemini-4-hydrogen", "ag-1");
   speedTree = renderFn();
   assert.equal(speedRadiosOf(speedTree).length, 0);
-  assert.equal(speedBtnOf(speedTree).props["aria-disabled"], "true");
+  assert.equal(speedBtnOf(speedTree), undefined, "a model without speed tiers must not draw a bolt");
 }
 
 function verifyLinuxSupport(patchedAsarPath) {
@@ -3368,6 +3345,7 @@ function verify014Contracts(verifiedAsar) {
     "usage-rings must fall back to {kind:'pool'} quota windows"
   );
   assert(usage.includes("ultracodeToggle") && usage.includes("t3e-ultracode-toggle"), "usage-rings must render 0.1.14 ultracodeToggle");
+  assert(!/t3e-speed-opt[^"]*t3e-ultracode-toggle/.test(usage), "Ultracode is a mode switch, not a speed tier");
   assert(usage.includes("T3DetailsMachineLoadRings"), "usage-rings must keep the machine-load ring card");
   assert(usage.includes("liveHostResources") && usage.includes("formatHostBytes"), "machine-load ring bridge bindings missing");
   assert(
@@ -3424,7 +3402,14 @@ function verify014Contracts(verifiedAsar) {
   const css = theme.css;
   assert(!/font-size:\s*\d+\.\d+px/.test(css), "theme must not use fractional px font sizes");
   assert(css.includes("font-size: 0.8125rem"), "theme font sizes must use a rem scale");
+  assert(/div\.ms-7 \.chat-markdown \{\s*font-size: var\(--cx-chat-size\) !important;\s*line-height: 1\.625 !important;/.test(css), "thinking text must share the reply typography");
   assert(css.includes('[data-v2-item-type] > div:nth-child(2):empty'), "theme must hide 0.1.14 WorkRow empty containers");
+  assert(css.includes("--workspace-topbar-height: env(titlebar-area-height, 40px)"), "theme window bar must follow the native title bar height");
+  const rings = require("../lib/runtime-loader.cjs").loadRuntimeExports("usage-rings-ui");
+  const ordered = rings.t3ApplyProviderOrder([{ instanceId: "a" }, { instanceId: "b" }, { instanceId: "c" }], ["c", "gone"]);
+  assert.deepEqual([...ordered].map((item) => item.instanceId), ["c", "a", "b"], "saved provider order must win and keep new providers");
+  assert.deepEqual([...rings.t3MoveProvider(["a", "b", "c"], "c", "a")], ["c", "a", "b"]);
+  assert.deepEqual([...rings.t3MoveProvider(["a", "b", "c"], "a", "c")], ["b", "c", "a"]);
   assert(css.includes('[data-work-entry-id] > div.pb-2.ms-1'), "theme must neutralize the duplicate outer WorkRow panel frame");
   assert(css.includes("[data-pull-request-summary-section]"), "theme must style the 0.1.14 pull-request summary card");
   assert(css.includes("--diffs-line-height"), "theme must keep the code/diff line-height variable");
@@ -3437,56 +3422,50 @@ function verify014Contracts(verifiedAsar) {
 function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   // 1) Verify no-telemetry across all 4 targets
   const rl = findPatchTarget(verifiedAsar, noTelemetry).content.toString("utf8");
-  assert(rl.includes(noTelemetry.marker), "Missing T3_NO_TELEMETRY_V1 marker in runtimeLayer");
-  assert(!rl.includes('enabled: Boolean$1("T3CODE_TELEMETRY_ENABLED").pipe(option)'));
-  assert(rl.includes('enabled: Boolean$1("T3CODE_TELEMETRY_ENABLED").pipe(withDefault(false))'));
-  assert(!rl.includes("writeFileStringAtomically({\n\t\tfilePath: anonymousIdPath"), "getTelemetryIdentity must not persist anonymousId");
+  assert(rl.includes(noTelemetry.marker), "Missing no-telemetry marker in runtimeLayer");
   assert(!rl.includes("Failed to read the linked T3 Connect account for telemetry"), "getServerOwners must not read linked connect account");
 
-  // Run patched Identify + AnalyticsService generator stubs in VM to verify zero side effects
-  const idStart = rl.indexOf("const getTelemetryIdentity = gen$1(function* () {");
-  const ownersStart = rl.indexOf("const getServerOwners = gen$1(function* () {");
-  const ownersEnd = rl.indexOf("});", ownersStart) + 3;
-  const asMatch = rl.match(/const (make\$\d+) = gen\$1\(function\* \(\) \{\n\t\/\* T3_NO_TELEMETRY_V1 \*\//);
-  const asStart = asMatch ? asMatch.index : -1;
-  const makeVar = asMatch ? asMatch[1] : null;
-  const asLayerMatch = makeVar ? rl.slice(asStart).match(new RegExp(`\\nconst layer\\$\\d+ = effect\\(AnalyticsService, ${makeVar.replace("$", "\\$")}\\);`)) : null;
-  const asEnd = asLayerMatch ? asStart + asLayerMatch.index : -1;
-  assert(idStart >= 0 && ownersStart > idStart && asStart >= 0 && asEnd > asStart && makeVar, "Missing patched telemetry blocks");
-  assert(!rl.slice(asStart, asEnd).includes("httpClient.execute"), `AnalyticsService ${makeVar} must not retain sendBatch httpClient execution`);
-  assert(!rl.slice(asStart, asEnd).includes("posthogHost"), `AnalyticsService ${makeVar} must not reference posthogHost`);
-  let secretReads = 0;
+  // Evaluate the three patched declarators (unminified up to 0.1.14, bundled in 0.1.15) and check they do nothing.
+  const { indexTopLevelDecls } = require("../lib/js-ast.cjs");
+  const declarations = [...new Set(indexTopLevelDecls(rl).values())];
+  const pick = (predicate, label) => {
+    const hits = declarations.filter(predicate);
+    assert.equal(hits.length, 1, `Missing patched telemetry declarator: ${label}`);
+    return hits[0];
+  };
+  const identity = pick((d) => /distinctId:\s*null,\s*installId:\s*null/.test(d) && d.length < 200, "identity");
+  const owners = pick((d) => /^[\w$]+\s*=\s*[\w$]+\(\s*function\s*\*\s*\(\)\s*\{\s*return \[\];?\s*\}\)$/.test(d), "owners");
+  const service = pick((d) => d.includes(noTelemetry.marker) && d.includes("AnalyticsService.of("), "analytics service");
+  assert(!/httpClient|posthog|ServerSecretStore/i.test(service), "Patched AnalyticsService must not keep any transport");
   const runGen = (g) => {
     const it = g();
     let step = it.next();
     while (!step.done) step = it.next();
     return step.value;
   };
-  const voidIdent = rl.slice(asStart, asEnd).match(/flush:\s*(void_[\w$]*)/)?.[1];
-  assert(voidIdent, "Patched AnalyticsService must expose a void flush effect");
-  const telemetrySandbox = {
-    gen$1: (genFn) => () => runGen(genFn),
-    [voidIdent]: { _tag: "Void" },
-    AnalyticsService: { of: (impl) => impl },
-    ServerSecretStore: { get: () => { secretReads++; return []; } },
-  };
+  const run = (effect) => (effect && typeof effect.run === "function" ? effect.run() : effect);
+  const telemetrySandbox = { AnalyticsService: { of: (impl) => impl } };
+  for (const declaration of [identity, owners, service]) {
+    const make = declaration.match(/^[\w$]+\s*=\s*([\w$]+)\(/)[1];
+    telemetrySandbox[make] = (genFn) => ({ run: () => runGen(genFn) });
+  }
+  for (const [, name] of service.matchAll(/:\s*(void_[\w$]*)/g)) telemetrySandbox[name] = undefined;
+  const names = [identity, owners, service].map((d) => d.match(/^[\w$]+/)[0]);
   runInNewContext(
-    rl.slice(idStart, rl.indexOf("});", idStart) + 3) + "\n" +
-    rl.slice(ownersStart, ownersEnd) + "\n" +
-    rl.slice(asStart, asEnd) + `\nObject.assign(globalThis, { getTelemetryIdentity, getServerOwners, makeAnalytics: ${makeVar} });`,
+    `${[identity, owners, service].map((d) => `var ${d};`).join("\n")}\nglobalThis.result = [${names.join(",")}];`,
     telemetrySandbox
   );
-  assert.equal(JSON.stringify(telemetrySandbox.getTelemetryIdentity()), JSON.stringify({ distinctId: null, installId: null }));
-  assert.equal(JSON.stringify(telemetrySandbox.getServerOwners()), "[]");
-  assert.equal(secretReads, 0);
-  const svc = telemetrySandbox.makeAnalytics();
-  assert.equal(svc.record("any.event", {})._tag, "Void");
-  assert.equal(svc.flush._tag, "Void");
-  assert.equal(svc.recordOwners([], "server")._tag, "Void");
+  const [identityEffect, ownersEffect, serviceEffect] = telemetrySandbox.result;
+  assert.equal(JSON.stringify(run(identityEffect)), JSON.stringify({ distinctId: null, installId: null }));
+  assert.equal(JSON.stringify(run(ownersEffect)), "[]");
+  const svc = run(serviceEffect);
+  assert(!run(svc.record("any.event", {})), "record must be a no-op");
+  run(svc.flush);
+  run(svc.recordOwners([], "server"));
 
   // Relay tracing disabled
   const mer = findPatchTarget(verifiedAsar, noTelemetry.relayPatch).content.toString("utf8");
-  assert(mer.includes("/* T3_NO_TELEMETRY_RELAY_V1 */\nconst isRelayTracingEnabled = () => false;"));
+  assert.match(mer, /isRelayTracingEnabled\s*=\s*\/\* T3_NO_TELEMETRY_RELAY_V2 \*\/ \(\) => false/);
 
   // Client Axiom exporter disabled
   const utils = findPatchTarget(verifiedAsar, noTelemetry.clientPatch).content.toString("utf8");
@@ -4135,8 +4114,11 @@ function verifyFilesChangesExplorer(asar) {
 
   // A clean working tree with committed branch changes must still render the changed-files
   // section (the PR card can show +N/-M while `workingTree.files` is empty).
+  // The mocks mirror the host contract: status lists no change type, and the review preview
+  // (not the vcs queries) returns `{ sources: [{ kind, files }] }`.
   const branchStatus = "branch-status";
   const branchPreview = "branch-preview";
+  const scopes = [];
   const branchRuntime = loadRuntimeModule("files-explorer-ui").exports.createFilesExplorerRuntime({
     React: {
       Fragment: Symbol("Fragment"),
@@ -4146,14 +4128,18 @@ function verifyFilesChangesExplorer(asar) {
     },
     jsx: feJsx,
     jsxs: feJsx,
-    gitQueries: {
-      status: () => branchStatus,
-      diffPreview: () => branchPreview,
-    },
+    gitQueries: { status: () => branchStatus },
+    reviewQueries: { diffPreview: () => branchPreview },
     useQuery: (atom) => atom === branchPreview
-      ? { data: { files: [{ path: "src/branch.ts", insertions: 3, deletions: 1 }] } }
-      : { data: { workingTree: { files: [] }, branchChanges: { baseRef: "main", insertions: 3, deletions: 1 } } },
-    diffPanelStore: { getState: () => ({ selectGitScope() {} }) },
+      ? { data: { sources: [
+          { kind: "working-tree", files: [{ path: "added.ts", changeType: "new", additions: 2, deletions: 0 }] },
+          { kind: "branch-range", files: [
+            { path: "./added.ts", changeType: "new", additions: 1, deletions: 0 },
+            { path: "src/branch.ts", changeType: "change", additions: 3, deletions: 1 },
+          ] },
+        ] } }
+      : { data: { workingTree: { files: [{ path: "added.ts", insertions: 2, deletions: 0 }] }, branchChanges: { baseRef: "main", insertions: 3, deletions: 1 } } },
+    diffPanelStore: { getState: () => ({ selectGitScope: (_ref, scope) => scopes.push(scope) }) },
     rightPanelStore: { getState: () => ({ open() {} }) },
   });
   const branchLayout = branchRuntime.T3FilesChangesLayout({
@@ -4172,8 +4158,13 @@ function verifyFilesChangesExplorer(asar) {
   };
   walkBranch(branchLayout);
   const branchRows = branchNodes.filter((node) => node.props?.className === "t3e-fe-file-row");
-  assert(branchRows.length >= 1, "FilesChangesLayout must show committed branch changes when the working tree is clean");
-  assert(JSON.stringify(branchRows).includes("branch.ts"), "Branch changed-files row must retain the branch file name");
+  assert.equal(branchRows.length, 2, "Working-tree and committed files should coexist with shared paths counted once");
+  assert.equal(branchNodes.find((node) => node.props?.className === "t3e-fe-count").props.children, 2);
+  const rowOf = (name) => branchRows.find((row) => JSON.stringify(row).includes(name));
+  assert(JSON.stringify(rowOf("added.ts")).includes("is-add"), "A new file must be marked as added");
+  assert(JSON.stringify(rowOf("branch.ts")).includes("is-mod"), "A modified branch file must not be marked as added");
+  for (const name of ["added.ts", "branch.ts"]) rowOf(name).props.children[1].props.onClick();
+  assert.deepEqual(scopes, ["unstaged", "branch"], "A branch-only file must open the branch diff scope");
   assert.equal(treeScans, 1);
   assert.equal(typeof expandAllSyncRef.current, "function", "T3FilesChangesLayout must register expandAllSyncRef callback");
   expandAllSyncRef.current(false);
@@ -4513,9 +4504,11 @@ function createServerMutant(baseAsar, outputPath) {
   const settings = target(noTelemetry.uiPatch);
   const threadRoute = target(usageRings);
   add(runtimeLayer, (t) => {
-    const analyticsMake = t.match(/effect\(\s*AnalyticsService\s*,\s*(make\$\d+)\s*\)/)?.[1];
-    assert(analyticsMake, "Missing AnalyticsService make$NN binding for mutation");
-    return renameIdentifier(renameIdentifier(t, analyticsMake, "make$999"), "Boolean$1", "BoolCfg$99");
+    // Up to 0.1.14 the layer reads `effect(AnalyticsService, make$NN)`; 0.1.15 ships minified `Mc(AnalyticsService,_7)`.
+    const analyticsMake = t.match(/=\s*[A-Za-z_$][\w$]*\(\s*AnalyticsService\s*,\s*([A-Za-z_$][\w$]*)\s*\)/)?.[1];
+    assert(analyticsMake, "Missing AnalyticsService factory binding for mutation");
+    const renamed = renameIdentifier(t, analyticsMake, "make$999");
+    return /\bBoolean\$1\b/.test(renamed) ? renameIdentifier(renamed, "Boolean$1", "BoolCfg$99") : renamed;
   });
   add(workflow, (t) => `${t}\n// t3code v${MUTANT_VERSION} content-hash drift\n`);
   add(threadRoute, (t) => {
@@ -4668,10 +4661,14 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     // Sibling helper inserted between AnalyticsService make$... declaration and effect(AnalyticsService, ...) must survive no-telemetry patching
     const rtEntry = findPatchTarget(serverBaseline.asar, noTelemetry);
     const rtOrig = rtEntry.content.toString("utf8");
-    const rtEffectMatch = rtOrig.match(/const\s+[A-Za-z_$][\w$]*\s*=\s*effect\(\s*AnalyticsService\s*,\s*[A-Za-z_$][\w$]*\s*\);/);
-    assert(rtEffectMatch);
+    const rtStatementMatch = rtOrig.match(/const\s+[A-Za-z_$][\w$]*\s*=\s*effect\(\s*AnalyticsService\s*,\s*[A-Za-z_$][\w$]*\s*\);/);
+    // Minified 0.1.15 keeps the layer as one declarator inside a comma chain, so siblings must be declarators too.
+    const rtEffectMatch = rtStatementMatch || rtOrig.match(/(?<=,)[A-Za-z_$][\w$]*=[A-Za-z_$][\w$]*\(AnalyticsService,[A-Za-z_$][\w$]*\)/);
+    assert(rtEffectMatch, "Missing AnalyticsService layer binding");
     const rtWithSibling = rtOrig.slice(0, rtEffectMatch.index) +
-      "const t3SiblingKeepHelper = () => 42;\nfunction t3UseSiblingHelper() { return t3SiblingKeepHelper(); }\n" +
+      (rtStatementMatch
+        ? "const t3SiblingKeepHelper = () => 42;\nfunction t3UseSiblingHelper() { return t3SiblingKeepHelper(); }\n"
+        : "t3SiblingKeepHelper=()=>42,t3UseSiblingHelper=()=>t3SiblingKeepHelper(),") +
       rtOrig.slice(rtEffectMatch.index);
     const rtPatchedWithSibling = noTelemetry.apply(rtWithSibling, createPatchContext(serverBaseline.asar, rtEntry, rtWithSibling));
     assert(
@@ -4782,12 +4779,12 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     );
     if (compiledMessages) {
       // Dependency chunk rename stress test: Rolldown shared chunk names (issuePresentation, button, rotate-ccw, etc.) must not be hard-filtered.
-      const volatilePrefixes = ["issuePresentation-", "button-", "rotate-ccw-", "useSettings-", "UsageAccessDialog-", "queries-"];
+      const volatilePrefixes = ["issuePresentation-", "button-", "rotate-ccw-", "useSettings-", "UsageAccessDialog-", "queries-", "diffRendering-"];
       const renamedMap = new Map();
       let renameSeq = 0;
       const clonedEntries = serverBaseline.asar.entries.map((entry) => {
         const base = path.posix.basename(entry.key);
-        if (entry.key.startsWith("apps/server/dist/client/assets/") && volatilePrefixes.some((prefix) => base.startsWith(prefix))) {
+        if (entry.key.startsWith("apps/server/dist/client/assets/") && base.endsWith(".js") && volatilePrefixes.some((prefix) => base.startsWith(prefix))) {
           const nextBase = `sharedChunk${renameSeq++}-MUT99999.js`;
           renamedMap.set(`./${base}`, `./${nextBase}`);
           return { ...entry, key: `apps/server/dist/client/assets/${nextBase}` };
@@ -4802,33 +4799,31 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
         }
         return out;
       };
+      // A real rename rewrites every importer, including chunks a patch only borrows bindings from.
+      const bodyParts = [serverBaseline.asar.body];
+      let bodyLength = serverBaseline.asar.body.length;
+      const mutEntries = clonedEntries.map((entry) => {
+        if (!entry.key.startsWith("apps/server/dist/client/assets/") || !entry.key.endsWith(".js")) return entry;
+        const text = readEntryBuffer(serverBaseline.asar, entry).toString("utf8");
+        const rewritten = rewriteSpecifiers(text);
+        if (rewritten === text) return entry;
+        const buffer = Buffer.from(rewritten, "utf8");
+        const offset = String(bodyLength);
+        bodyParts.push(buffer);
+        bodyLength += buffer.length;
+        return { ...entry, entry: { ...entry.entry, offset, size: buffer.length, integrity: { algorithm: "SHA256", hash: digest(buffer) } } };
+      });
       const renamedAsar = {
         ...serverBaseline.asar,
-        entries: clonedEntries,
-        byKey: new Map(clonedEntries.map((entry) => [entry.key, entry])),
+        body: Buffer.concat(bodyParts),
+        entries: mutEntries,
+        byKey: new Map(mutEntries.map((entry) => [entry.key, entry])),
       };
       const renamedTrText = rewriteSpecifiers(trText);
       const renamedTrEntry = { ...trEntry, content: Buffer.from(renamedTrText, "utf8") };
       usageRings.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
       newChatLayout.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
-      const previewEntry = findPatchTarget(serverBaseline.asar, workspaceFloatingPanels.previewToolbarPatch);
-      const renamedPreviewBuf = Buffer.from(rewriteSpecifiers(previewEntry.content.toString("utf8")), "utf8");
-      const previewMutBody = Buffer.concat([serverBaseline.asar.body, renamedPreviewBuf]);
-      const previewMutEntries = clonedEntries.map((entry) => (
-        entry.key === previewEntry.key
-          ? {
-              ...entry,
-              entry: {
-                ...entry.entry,
-                offset: String(serverBaseline.asar.body.length),
-                size: renamedPreviewBuf.length,
-                integrity: { algorithm: "SHA256", hash: digest(renamedPreviewBuf) },
-              },
-            }
-          : entry
-      ));
-      const previewMutAsar = { ...renamedAsar, body: previewMutBody, entries: previewMutEntries, byKey: new Map(previewMutEntries.map((e) => [e.key, e])) };
-      workspaceFloatingPanels.apply(renamedTrText, createPatchContext(previewMutAsar, renamedTrEntry, renamedTrText));
+      workspaceFloatingPanels.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
       const tlEntry = findPatchTarget(serverBaseline.asar, timelineCollapse);
       const renamedTlText = rewriteSpecifiers(tlEntry.content.toString("utf8"));
       timelineCollapse.apply(renamedTlText, createPatchContext(renamedAsar, { ...tlEntry, content: Buffer.from(renamedTlText, "utf8") }, renamedTlText));
@@ -4850,8 +4845,14 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
       );
     }
     const telemetryChunk = findUniqueEntry(patchedServer.asar, /\/runtimeLayer-MUT99999\.mjs$/, "mutated runtimeLayer").content.toString("utf8");
-    assert(telemetryChunk.includes("const make$999 = gen$1(function* () {\n\t/* T3_NO_TELEMETRY_V1 */"), "Renamed AnalyticsService make$999 must be stubbed");
-    assert(telemetryChunk.includes("BoolCfg$99(\"T3CODE_TELEMETRY_ENABLED\").pipe(withDefault(false))"), "Renamed Boolean$1 config helper must keep the default-off telemetry flag");
+    if (rtStatementMatch) {
+      assert(telemetryChunk.includes("const make$999 = gen$1(function* () {\n\t/* T3_NO_TELEMETRY_V1 */"), "Renamed AnalyticsService make$999 must be stubbed");
+      assert(telemetryChunk.includes("BoolCfg$99(\"T3CODE_TELEMETRY_ENABLED\").pipe(withDefault(false))"), "Renamed Boolean$1 config helper must keep the default-off telemetry flag");
+    } else {
+      // Minified hosts read the flag only inside the original factory, which the stub replaces outright.
+      assert(/make\$999=[\w$]+\(function\*\(\)\{\/\* T3_NO_TELEMETRY_V\d+ \*\/return AnalyticsService\.of\(\{record:/.test(telemetryChunk), "Renamed AnalyticsService factory must be stubbed");
+      assert.equal(telemetryChunk.split("AnalyticsService.of({record:").length - 1, 1, "The original analytics service must not survive beside the stub");
+    }
 
     // 17.1 Mutated v0.1.99 desktop archive (make$93 -> make$91).
     const desktopMutant = createDesktopMutant(desktopBaseline.asar, path.join(tmpRoot, "app-0.1.99.asar"));
@@ -4972,17 +4973,17 @@ const siblingAppAsar = path.basename(source) === "server.asar"
 const isCombinedInput =
   baseline.asar.entries.some((e) => e.key.startsWith("apps/server/")) &&
   baseline.asar.entries.some((e) => e.key === "apps/desktop/dist-electron/main.cjs");
-// Cross-version architecture: 19 patches = 17 server + 2 desktop (no-telemetry-desktop in privacy, desktop-tray in workspace).
+// Cross-version architecture: 21 patches = 19 server + 2 desktop (no-telemetry-desktop in privacy, desktop-tray in workspace).
 const desktopPatches = [noTelemetry.desktopPatch, desktopTray];
 assert(noTelemetry.desktopPatch, "no-telemetry must export the desktopPatch");
-assert.equal(ALL_PATCHES.length, 19, "ALL_PATCHES must contain 17 server + 2 desktop patches");
+assert.equal(ALL_PATCHES.length, 21, "ALL_PATCHES must contain 19 server + 2 desktop patches");
 assert.deepEqual(ALL_PATCHES.filter((p) => p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).map((p) => p.id), ["no-telemetry-desktop", "desktop-tray"]);
-assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 17);
+assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 19);
 assert.deepEqual(PACKS.find((p) => p.id === "privacy").patchIds, ["no-telemetry", "no-telemetry-relay", "no-telemetry-client", "no-telemetry-ui", "no-telemetry-desktop"]);
 assert.equal(
   applicablePatchesForArchive(baseline.asar, ALL_PATCHES).length,
-  isCombinedInput ? 19 : 17,
-  isCombinedInput ? "Combined app.asar must receive all 19 patches" : "server.asar must receive exactly the 17 server patches"
+  isCombinedInput ? 21 : 19,
+  isCombinedInput ? "Combined app.asar must receive all 21 patches" : "server.asar must receive exactly the 19 server patches"
 );
 const desktopBaseline = isCombinedInput
   ? baseline
@@ -5019,24 +5020,11 @@ try {
   const runtimeAssets = verifyRuntimeAssets(verified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "files-explorer-ui"]);
   console.log("   runtime assets:", [...runtimeAssets].sort().join(", "));
   console.log("   OK -> built & verified:", report.map((r) => `${r.id}(${r.patched.slice(0, 10)})`).join(", "));
-  console.log("5. Creating a workspace panel portal through the archive's native React DOM loader...");
-  verifyFloatingPanelPortal(verified);
-  console.log("   OK");
-  console.log("6. Verifying patched tab drag events and native reorder fallback...");
-  verifyTabDrag(verified);
-  console.log("   OK");
-  console.log("7. Verifying native browser bounds and responsive layout on float and dock...");
-  verifyNativePreviewPosition(verified);
-  verifyResponsiveBrowserLayout(verified);
-  console.log("   OK");
-  console.log("8. Verifying main chat toolbar and workspace controls in docked and floating modes...");
-  verifyWorkspaceToolbar(verified);
+  console.log("5-8, 10. Verifying floating-panel and tab-bar runtime: frames, tab drag-out, toolbar, shell props, browser address...");
+  verifyExternalFloatingRuntime(verified);
   console.log("   OK");
   console.log("9. Verifying inline diffs and shared line totals in expanded and collapsed edits...");
   verifyInlineEditDetail(verified);
-  console.log("   OK");
-  console.log("10. Verifying new tab address handoff and configured browser search...");
-  verifyLauncherAddress(verified);
   console.log("   OK");
   console.log("11. Verifying usage-rings effort ticks, model-to-effort flow, and live harness quota...");
   verifyUsageRingsUX(verified);
@@ -5158,7 +5146,8 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     if (!desktopHasServer) {
       const macDeskInspected = macosCli.inspectMacosModules(macDeskOut, false);
       assert.equal(macDeskInspected.summary.allInstalled, true);
-      assert.equal(macDeskInspected.summary.autoAdapted, false);
+      // A host newer than the hashed baseline (0.1.15) is auto-adapted; the macOS summary must agree with the engine.
+      assert.equal(macDeskInspected.summary.autoAdapted, getArchiveCompatibilityTier(macDeskOnlyCheck).tier === "auto-adapted");
     }
     const macDeskAsar = readAsar(macDeskOut);
     verifyNoTelemetryDesktop(macDeskAsar);
@@ -5176,10 +5165,10 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     }
     const combinedRaw = readAsar(combinedRawPath);
 
-    // B1. Linux combined ASAR receives all 19 ALL_PATCHES (17 server + 2 desktop) + all 6 external runtime assets
+    // B1. Linux combined ASAR receives all 21 ALL_PATCHES (19 server + 2 desktop) + all 6 external runtime assets
     const linuxCombinedOut = path.join(tmpRoot, "linux-combined.asar");
     const linuxPatches = applicablePatchesForArchive(combinedRaw, ALL_PATCHES);
-    assert.equal(linuxPatches.length, 19, "Combined Linux app.asar must apply all 19 patches");
+    assert.equal(linuxPatches.length, 21, "Combined Linux app.asar must apply all 21 patches");
     buildPatchedArchive(combinedRaw, linuxPatches, linuxCombinedOut);
     const linuxVerified = readAsar(linuxCombinedOut);
     verifyRuntimeAssets(linuxVerified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "files-explorer-ui", "floating-panels-ui", "tab-bar-ui"]);
@@ -5187,11 +5176,11 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     // B2. macOS combined ASAR receives all 20 macosCli.PATCHES (ALL_PATCHES + macos-user-data)
     const macCombinedOut = path.join(tmpRoot, "macos-combined.asar");
     const macPatches = applicablePatchesForArchive(combinedRaw, macosCli.PATCHES);
-    assert.equal(macPatches.length, 20, "Combined macOS app.asar must apply all 20 patches including macos-user-data");
+    assert.equal(macPatches.length, ALL_PATCHES.length + 1, "Combined macOS app.asar must apply every patch plus macos-user-data");
     buildPatchedArchive(combinedRaw, macPatches, macCombinedOut);
     const macCombinedState = macosCli.inspectMacosModules(macCombinedOut, false);
     assert.equal(macCombinedState.summary.allInstalled, true);
-    assert.equal(macCombinedState.summary.autoAdapted, false);
+    assert.equal(macCombinedState.summary.autoAdapted, getArchiveCompatibilityTier(inspectArchive(macCombinedOut, macPatches)).tier === "auto-adapted");
     assert.equal(
       inferRepairPlanOptions(macCombinedState.modules.filter((m) => m.id !== "macos-user-data"), { installed: true, managed: true, officialOnly: false }).preset,
       "full"
@@ -5293,7 +5282,8 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
       assert.equal(buildJson.enhancerVersion, ENHANCER_VERSION);
       assert.equal(buildJson.enhancerTag, ENHANCER_TAG);
       assert.equal(buildJson.preset, "clean");
-      assert.equal(buildJson.compatibility, "verified");
+      // "verified" for the hashed baseline, "auto-adapted" for a newer host such as 0.1.15; never anything weaker.
+      assert(["verified", "auto-adapted"].includes(buildJson.compatibility), `unexpected compatibility: ${buildJson.compatibility}`);
       assert.equal(buildJson.modules.length, desktopHasServer ? 5 : 4);
       assert(fs.existsSync(buildTarget));
 

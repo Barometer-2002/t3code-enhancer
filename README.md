@@ -128,6 +128,7 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 - **[安装与使用教程](使用教程.md)** — 分平台安装步骤、日常升级、修复与一键还原
 - **[功能详解](docs/FEATURES.md)** — 整体界面重塑、后台系统托盘、全部功能亮点与快捷键速查
+- **[功能验收表](docs/FUNCTIONAL_COVERAGE.md)** — 按实际操作列出功能、验证依据和待验场景
 - **[隐私与安全说明](docs/PRIVACY_AND_SECURITY.md)** — 修改范围边界、5 层去遥测明细、明文代码审计与备份机制
 - **[CLI 命令参考](docs/CLI_REFERENCE.md)** — 全部子命令、选项参数、自由搭配与测试命令速查
 - **[常见问题与排查](docs/TROUBLESHOOTING.md)** — 按现象直给解法（托盘、统计口径、升级兼容、反馈模板）

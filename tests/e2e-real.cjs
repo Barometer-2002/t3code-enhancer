@@ -45,7 +45,7 @@ function connect(browser, errors) {
       const message = JSON.parse(buffer.toString("utf8", 0, end));
       buffer = buffer.subarray(end + 1);
       pending.get(message.id)?.(message);
-      if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.className || message.params.exceptionDetails.text);
+      if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description?.slice(0, 300) || message.params.exceptionDetails.text);
       if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args[0]?.value || "console.error");
     }
   });
@@ -66,6 +66,7 @@ async function run() {
   for (const file of [electron, chrome, archive]) assert(fs.existsSync(file), "Missing " + file);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3e-e2e-"));
   const processes = [];
+  let failed = false;
   function launch(exe, args, options) {
     const child = spawn(exe, args, { windowsHide: true, ...options });
     processes.push(child);
@@ -84,15 +85,29 @@ async function run() {
     fs.writeFileSync(path.join(project, "sample-e2e.txt"), "hello t3code-enhancer\n");
     // A real Git workspace with one modified and one untracked file exercises the
     // three-section file explorer instead of an empty, non-repository directory.
-    execFileSync("git", ["init", "-q"], { cwd: project });
-    execFileSync("git", ["config", "user.email", "e2e@example.invalid"], { cwd: project });
-    execFileSync("git", ["config", "user.name", "E2E"], { cwd: project });
-    execFileSync("git", ["add", "."], { cwd: project });
-    execFileSync("git", ["commit", "-qm", "init"], { cwd: project });
+    const git = (...args) => execFileSync("git", args, { cwd: project });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "e2e@example.invalid");
+    git("config", "user.name", "E2E");
+    git("config", "core.autocrlf", "false");
+    fs.writeFileSync(path.join(project, "branch-only.md"), "# Branch coverage\n");
+    git("add", ".");
+    git("commit", "-qm", "init");
+    git("switch", "-qc", "feature/e2e");
+    fs.appendFileSync(path.join(project, "branch-only.md"), "Committed on the feature branch.\n");
+    git("commit", "-qam", "branch edit");
     fs.writeFileSync(path.join(project, "sample-e2e.txt"), "hello t3code-enhancer\nchanged line\n");
     fs.writeFileSync(path.join(project, "new-feature.ts"), "export const e2e = true;\n");
     fs.copyFileSync(path.join(repo, "themes", "chatgpt-app.json"), path.join(themes, "chatgpt-app.json"));
     fs.writeFileSync(path.join(themes, "..", "environment-id"), randomUUID() + "\n");
+    const codexHome = path.join(home, ".codex");
+    const codexFixture = path.join(root, "codex.cmd");
+    fs.mkdirSync(codexHome);
+    fs.writeFileSync(path.join(codexHome, "models_cache.json"), JSON.stringify({ fetched_at: "2099-01-01T00:00:00Z", models: [] }));
+    fs.writeFileSync(codexFixture, `@echo off\r\n"${process.execPath}" "${path.join(__dirname, "fixtures", "codex-app-server.cjs")}" %*\r\n`);
+    fs.writeFileSync(path.join(home, "userdata", "settings.json"), JSON.stringify({
+      providers: { codex: { binaryPath: codexFixture, homePath: codexHome } },
+    }));
     const port = await availablePort();
     const origin = "http://127.0.0.1:" + port;
     const bin = path.join(copy, "apps/server/dist/bin.mjs");
@@ -102,9 +117,10 @@ async function run() {
     for (const key of ["SystemRoot", "ComSpec", "WINDIR", "TEMP", "TMP", "LANG"]) {
       if (process.env[key]) env[key] = process.env[key];
     }
-    Object.assign(env, { PATH: path.join(process.env.SystemRoot, "System32"), USERPROFILE: home, HOME: home,
+    const gitDir = path.dirname(execFileSync("where.exe", ["git"], { encoding: "utf8" }).trim().split(/\r?\n/)[0]);
+    Object.assign(env, { PATH: [path.join(process.env.SystemRoot, "System32"), gitDir].join(path.delimiter), PATHEXT: ".COM;.EXE;.BAT;.CMD", USERPROFILE: home, HOME: home,
       LOCALAPPDATA: path.join(home, "local"), APPDATA: path.join(home, "roaming"),
-      CODEX_HOME: path.join(home, ".codex"), CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
+      CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: path.join(home, ".claude"), T3E_FIXTURE_PROJECT: project,
       ELECTRON_RUN_AS_NODE: "1", T3CODE_HOME: home, T3CODE_HOST: "127.0.0.1", T3CODE_PORT: String(port),
       T3CODE_NO_BROWSER: "1", T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "1", T3CODE_TELEMETRY_ENABLED: "false", T3CODE_OTEL_SDK_DISABLED: "true" });
     const server = launch(electron, [bin, "--base-dir", home, "--host", "127.0.0.1", "--port", String(port)], { cwd: project, env, stdio: ["ignore","ignore","pipe"] });
@@ -132,33 +148,109 @@ async function run() {
     await page("Runtime.enable");
     await page("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await page("Page.navigate", { url });
-    await until("sidebar", () => evaluate("!!document.querySelector('.t3e-new-chat-btn')"));
+    // 0.1.15 shows a first-run agent setup screen before the app shell.
+    await until("first-run screen or sidebar", () => evaluate(`(() => {
+      if (document.querySelector('.t3e-new-chat-btn')) return true;
+      const start = Array.from(document.querySelectorAll('button')).find(el => el.textContent.trim() === 'Start');
+      start?.click();
+      return false;
+    })()`)).catch(() => {});
+    await until("sidebar", () => evaluate("!!document.querySelector('.t3e-new-chat-btn')")).catch(async error => {
+      console.error("Page errors:", JSON.stringify(errors.slice(0, 6)));
+      console.error("Page text:", JSON.stringify(await evaluate("document.body.innerText.slice(0, 600)").catch(() => null)));
+      throw error;
+    });
     await evaluate("document.querySelector('.t3e-new-chat-btn').click()");
     await until("new chat", () => evaluate("!!document.querySelector('.t3e-nc-hero-icon')"));
-    await checkWorkspace(evaluate, page);
+    try {
+      await checkWorkspace(evaluate, page);
+    } catch (error) {
+      const state = await evaluate(`({
+        model: document.querySelector('.t3e-model-trigger')?.textContent.trim(),
+        popup: document.querySelector('[data-slot="popover-popup"]')?.innerText.slice(0, 240),
+        alerts: Array.from(document.querySelectorAll('[role="alert"]'), el => el.innerText.slice(0, 240)),
+        timeline: Array.from(document.querySelectorAll('[data-timeline-row-kind]'), el =>
+          [el.dataset.timelineRowKind, el.innerText.slice(0, 160)]).slice(-12),
+        panel: document.querySelector('[data-right-panel-tabbar]')?.closest('[data-preview-panel-mode]')?.textContent.slice(0, 300),
+      })`).catch(() => null);
+      if (state) console.error("Isolated UI state:", JSON.stringify(state));
+      if (errors.length) console.error("Page errors:", JSON.stringify(errors.slice(0, 6)));
+      if (process.env.T3E_SCREENSHOTS) {
+        const shot = await page("Page.captureScreenshot", { format: "png" }).catch(() => null);
+        if (shot) fs.writeFileSync(path.join(process.env.T3E_SCREENSHOTS, "failure.png"), Buffer.from(shot.data, "base64"));
+      }
+      throw error;
+    } finally {
+      await send("Browser.close").catch(() => {});
+    }
     assert.deepEqual(errors, [], "Browser errors: " + errors.join(", "));
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
     for (const child of processes.reverse()) {
       if (child.exitCode !== null || child.signalCode) continue;
       const exited = once(child, "exit");
-      child.kill();
+      if (process.platform === "win32" && child.pid) {
+        try {
+          execFileSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", timeout: 10000 });
+        } catch {
+          child.kill();
+        }
+      } else {
+        child.kill();
+      }
       await exited;
     }
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 });
+    try {
+      await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 });
+    } catch (error) {
+      if (!failed) throw error;
+      console.error("Could not clean isolated test directory:", error.message);
+    }
   }
 }
 
 async function checkWorkspace(evaluate, page) {
   const ids = [null, "t3-chat", "grove", "ocean", "ember", "iris", "chatgpt-app"];
   const rect = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().toJSON()`);
-  async function click(selector) {
-    const box = await rect(selector);
-    assert(box?.width && box.height, "Missing button " + selector);
-    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    assert(await evaluate(`document.elementFromPoint(${point.x},${point.y})?.closest(${JSON.stringify(selector)}) != null`), "Covered button " + selector);
+  const exists = selector => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
+  const key = async (name, code, virtualKey, modifiers = 0) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await page("Input.dispatchKeyEvent", { type, key: name, code, windowsVirtualKeyCode: virtualKey, modifiers });
+    }
+  };
+  const clickAt = async point => {
+    await page("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
     for (const type of ["mousePressed", "mouseReleased"]) {
       await page("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
     }
+  };
+  async function click(selector, { scroll = false } = {}) {
+    if (scroll) {
+      await evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: "center", behavior: "instant" })`);
+    }
+    const box = await rect(selector);
+    assert(box?.width && box.height, "Missing button " + selector);
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const hit = await evaluate(`(() => {
+      const element = document.elementFromPoint(${point.x},${point.y});
+      return { target: element?.closest(${JSON.stringify(selector)}) != null, by: element?.outerHTML.split(">")[0].slice(0, 180) };
+    })()`);
+    assert(hit.target, "Covered button " + selector + " at " + JSON.stringify(point) + " by " + (hit.by || "viewport edge"));
+    await clickAt(point);
+  }
+  async function drag(selector, dx, dy) {
+    const box = await rect(selector);
+    assert(box?.width && box.height, "Missing drag target " + selector);
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const end = { x: start.x + dx, y: start.y + dy };
+    await page("Input.dispatchMouseEvent", { type: "mouseMoved", ...start });
+    await page("Input.dispatchMouseEvent", { type: "mousePressed", ...start, button: "left", buttons: 1, clickCount: 1 });
+    for (const fraction of [0.25, 0.5, 0.75, 1]) {
+      await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: start.x + dx * fraction, y: start.y + dy * fraction, button: "left", buttons: 1 });
+    }
+    await page("Input.dispatchMouseEvent", { type: "mouseReleased", ...end, button: "left", clickCount: 1 });
   }
   async function theme(id, mode) {
     await evaluate(`(() => {
@@ -286,8 +378,7 @@ async function checkWorkspace(evaluate, page) {
   })()`);
   assert(filesCardInfo.found && !filesCardInfo.disabled, "Missing/disabled Files launcher card: " + JSON.stringify(filesCardInfo));
   await until("file browser panel", () => evaluate("!!document.querySelector('[data-file-browser-panel]') || !!document.querySelector('[data-file-breadcrumbs]')"));
-  // The changed-files section needs a real threadRef; the draft launcher has no thread,
-  // so its tree is covered by the component-level suite in tests/verify.cjs.
+  // Drafts lack a threadRef. Exercise their full-file tree here and the changed-file tree after the fixture turn.
   const findSampleBox = () => evaluate(`(() => {
     const walk = (root) => {
       const hit = root.querySelector('[role="treeitem"][data-item-path*="sample-e2e.txt"]');
@@ -323,6 +414,31 @@ async function checkWorkspace(evaluate, page) {
   assert(crumbAlign && crumbAlign.gapLeft >= 0 && crumbAlign.gapLeft <= 24, "File breadcrumbs must stay left-aligned: " + JSON.stringify(crumbAlign));
   await capture("file-breadcrumbs-chatgpt-app-light");
   console.log("File preview breadcrumb left-alignment passed (left gap: " + Math.round(crumbAlign.gapLeft) + "px)");
+  const fileTab = '[data-right-panel-tabbar] [data-active-tab="true"]';
+  const floatAction = fileTab + ' .t3e-tab-float-btn';
+  const floating = '.t3e-floating-window[data-t3e-floating-id]';
+  await click(floatAction);
+  await until("file tab floating with its preview", () => exists(floating + ' [data-file-breadcrumbs]'));
+  const windowId = await evaluate(`document.querySelector(${JSON.stringify(floating)}).dataset.t3eFloatingId`);
+  await until("settled file float", () => evaluate(`document.querySelector(${JSON.stringify(floating)}).getAnimations().length === 0`));
+  const original = await rect(floating);
+  await drag(floating + ' .t3e-floating-title', -120, 32);
+  await until("dragged file float", async () => Math.abs((await rect(floating)).x - original.x) > 40);
+  const moved = await rect(floating);
+  assert(Math.abs(moved.y - original.y) >= 15, "Floating window should move on both axes");
+  await drag(floating + ' [data-edge="se"]', 42, 24);
+  await until("resized file float", async () => (await rect(floating)).width >= moved.width + 30);
+  assert((await rect(floating)).height >= moved.height + 12, "Floating window should resize on both axes");
+  const deck = await rect('.t3e-floating-deck');
+  const frame = await rect(floating);
+  await drag(floating + ' .t3e-floating-title', deck.left - frame.left + 18, 0);
+  await until("edge snap", async () => Math.abs((await rect(floating)).left - deck.left - 8) <= 1);
+  await capture("workspace-file-float-snapped");
+  await click(floating + ' .t3e-floating-header-actions [aria-label="Dock in panel"]');
+  await until("same file tab docked with its preview", async () =>
+    !await exists(floating) && await exists('[data-file-breadcrumbs]'));
+  assert(windowId, "Floating tab should have a stable surface ID");
+  console.log("File tab float, pointer drag, corner resize, edge snap and dock passed");
   await theme("ocean", "dark");
   await click("[data-t3e-panel-actions] [data-t3e-swap-btn]");
   await until("swapped", () => evaluate("!!document.querySelector('[data-t3e-workspace][data-t3e-swap=true]')"));
@@ -346,6 +462,128 @@ async function checkWorkspace(evaluate, page) {
   }
   await capture("narrow-chatgpt-app-light");
   console.log("Swapped, maximized, floating, minimized, restored and narrow layouts passed");
+
+  await page("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await until("wide viewport restored", () => evaluate("innerWidth === 1440"));
+  await click('.t3e-model-trigger');
+  await until("model controls popup", () => exists('[data-slot="popover-popup"]'));
+  if (!await evaluate(`document.querySelector('.t3e-model-trigger')?.textContent.includes('GPT-5.5-Codex')`)) {
+    const switchModel = '[aria-label="Switch provider & model"]';
+    if (await exists(switchModel)) await click(switchModel);
+    await until("fixture model in picker", () => evaluate(`
+      document.querySelectorAll('.t3e-model-row').length === 1 &&
+      document.querySelector('.t3e-model-row').textContent.includes('GPT-5.5-Codex')
+    `));
+    await click('.t3e-model-row');
+  }
+  await until("three speed tiers", () => evaluate("document.querySelectorAll('.t3e-speed-opt').length === 3"));
+  const speeds = await evaluate(`Array.from(document.querySelectorAll('.t3e-speed-opt')).map(el => ({
+    height: el.getBoundingClientRect().height,
+    textFits: el.lastElementChild.scrollWidth <= el.lastElementChild.clientWidth + 1,
+  }))`);
+  assert(speeds.every(({ height, textFits }) => Math.abs(height - 25) <= 1 && textFits), "Speed options should fit in the compact radio group: " + JSON.stringify(speeds));
+  await click('.t3e-speed-opt[data-speed-tier="fast"]');
+  await until("Fast tier selected in popup and composer", async () =>
+    await exists('.t3e-speed-opt[data-speed-tier="fast"][aria-checked="true"]') &&
+    await exists('.t3e-model-trigger [data-speed-tier="fast"]'));
+  await capture("composer-speed-tiers", { dismissBanner: false });
+  await click('.t3e-speed-opt[data-speed-tier="standard"]');
+  await until("standard speed restored", () => exists('.t3e-speed-opt[data-speed-tier="standard"][aria-checked="true"]'));
+  console.log("Three compact speed tiers and active Fast indicator passed");
+  await key("Escape", "Escape", 27);
+  await click('.t3e-plus-btn');
+  await until("attachment search input", () => exists('.t3e-plus-panel input'));
+  await click('.t3e-plus-panel input');
+  await page("Input.insertText", { text: "sample-e2e" });
+  const workspaceOption = 'Array.from(document.querySelectorAll(".t3e-plus-panel [role=option]")).find(el => el.textContent.includes("sample-e2e.txt") && el.textContent.includes("@"))';
+  await until("workspace attachment search result", () => evaluate(`Boolean(${workspaceOption})`));
+  if (!await evaluate(`(${workspaceOption}).id === document.querySelector('.t3e-plus-panel input').getAttribute('aria-activedescendant')`)) {
+    await key("ArrowDown", "ArrowDown", 40);
+    await until("workspace result selected by keyboard", () => evaluate(`(${workspaceOption}).id === document.querySelector('.t3e-plus-panel input').getAttribute('aria-activedescendant')`));
+  }
+  await key("Enter", "Enter", 13, 8);
+  await until("attachment inserted", () => evaluate(`document.querySelector('[data-slot="composer-host"]')?.textContent.includes('sample-e2e.txt')`));
+  await until("attachment search refocused after Shift+Enter", () => evaluate(`
+    document.activeElement === document.querySelector('.t3e-plus-panel input')
+  `));
+  await key("Escape", "Escape", 27);
+  await until("first Escape clears attachment search", () => evaluate(`document.querySelector('.t3e-plus-panel input')?.value === ''`));
+  await key("Escape", "Escape", 27);
+  await until("attachment menu closed", async () => !await exists('.t3e-plus-panel'));
+  await capture("workspace-attachment-added");
+  await click('[contenteditable="true"]');
+  await page("Input.insertText", { text: "Run the fixture file-edit turn." });
+  await key("Enter", "Enter", 13);
+  await until("completed fixture turn", () => evaluate("document.body.textContent.includes('Fixture edit completed.')"));
+  const turnToggle = '[data-timeline-row-kind="turn-fold"] button[aria-expanded]';
+  await until("finished turn toggle", () => exists(turnToggle));
+  if (await exists(turnToggle + '[aria-expanded="false"]')) await click(turnToggle, { scroll: true });
+  const editGroup = '[data-t3e-same-file-group="edit"]';
+  const toggle = '[data-timeline-row-kind="work-toggle"] button[aria-expanded="false"]';
+  await until("work group visible", async () => await exists(toggle) || await exists(editGroup));
+  for (let index = 0; index < 4 && await exists(toggle); index++) {
+    const rowId = await evaluate(`document.querySelector(${JSON.stringify(toggle)}).closest('[data-timeline-row-id]').dataset.timelineRowId`);
+    const button = '[data-timeline-row-id=' + JSON.stringify(rowId) + '] button[aria-expanded="false"]';
+    await click(button, { scroll: true });
+    await until("work group expanded", async () => !await exists(button));
+  }
+  await until("same-file edit group", () => exists(editGroup));
+  assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(editGroup)}).length`), 1);
+  await click(editGroup + ' [role="button"][aria-expanded="false"]', { scroll: true });
+  await until("expanded edit group children", () => exists(editGroup + ' .t3e-same-file-children'));
+  assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(editGroup + ' .t3e-same-file-children > *')}).length`), 2);
+  await capture("conversation-repeated-file-edits");
+
+  // Inline diff card, then "Open in side Diff panel": this path mounts DiffPanel with a tool-call fallback.
+  await click(editGroup + ' .t3e-same-file-children .t3e-fc-row');
+  await until("inline diff card", () => exists('.t3e-diff-card .t3e-diff-sign'));
+  await capture("conversation-inline-diff");
+  await click('[aria-label="Open in side Diff panel"]');
+  await until("side diff panel", () => evaluate(`(() => {
+    const panel = document.querySelector('[data-right-panel-tabbar]')?.closest('[data-preview-panel-mode]');
+    return Boolean(panel) && /\\+\\d/.test(panel.textContent) && !document.body.innerText.includes('Something went wrong');
+  })()`));
+  await capture("conversation-side-diff");
+  await click('[aria-label="Toggle right panel"]');
+  await until("right panel closed", async () => !await exists('[data-right-panel-tabbar]'));
+
+  await click('[aria-label="Toggle right panel"]');
+  await until("conversation right panel", () => exists('[data-right-panel-tabbar]'));
+  if (!await exists('.t3e-launcher-grid')) await click('.t3e-new-tab-add');
+  await until("conversation launcher", () => exists('.t3e-launcher-card'));
+  await evaluate("document.activeElement?.blur()");
+  await key("f", "KeyF", 70);
+  await until("working-tree and branch-only rows", () => evaluate(`(() => {
+    const files = Array.from(document.querySelectorAll('.t3e-fe-file-name'), el => el.textContent);
+    return ['sample-e2e.txt', 'new-feature.ts', 'branch-only.md'].every(name => files.includes(name));
+  })()`));
+  assert.equal(await evaluate(`document.querySelectorAll('.t3e-fe-sec-hdr[aria-expanded="true"]').length`), 2);
+  assert.equal(await evaluate(`document.querySelector('.t3e-fe-count').textContent`), "3");
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.t3e-fe-file-name'), el => [
+    el.textContent, el.classList.contains('is-add'),
+  ]).sort(([left], [right]) => left.localeCompare(right))`), [
+    ["branch-only.md", false],
+    ["new-feature.ts", true],
+    ["sample-e2e.txt", false],
+  ]);
+  const branchBadge = await evaluate(`(() => {
+    const row = Array.from(document.querySelectorAll('.t3e-fe-file-row')).find(el => el.querySelector('.t3e-fe-file-name').textContent === 'branch-only.md');
+    const r = row.querySelector('.t3e-fe-badge').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  await capture("workspace-branch-and-working-tree");
+  await clickAt(branchBadge);
+  await until("branch comparison and line statistics", () => evaluate(`(() => {
+    const tabs = document.querySelector('[data-right-panel-tabbar]');
+    const panel = tabs?.closest('[data-preview-panel-mode]') ?? tabs?.parentElement;
+    // 0.1.15 renders each diff file header inside a shadow root.
+    const deepText = node => node ? (node.shadowRoot ? deepText(node.shadowRoot) : '') +
+      (node.nodeType === 3 ? node.textContent : Array.from(node.childNodes, deepText).join('')) : '';
+    const diffText = deepText(panel);
+    return ['main', 'branch-only.md', '+4', '-1'].every(text => diffText.includes(text));
+  })()`));
+  await capture("workspace-branch-diff");
+  console.log("Three speed tiers, keyboard attachment, repeated-file grouping, branch-only/working-tree rows and branch diff totals passed");
 }
 
 run().catch(error => { console.error(error.message); process.exitCode = 1; });

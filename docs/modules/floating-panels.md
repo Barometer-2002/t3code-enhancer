@@ -6,14 +6,18 @@
 
 把 T3 Code 的右侧工作区升级为可自由组织的浮窗系统：标签向下拖出浮窗、八方向缩放、边缘磁吸、多窗防重叠、拖回归位；全屏主对话可转浮窗/胶囊；主侧可一键互换；浏览器浮窗随宽度响应式排版。
 
-本模块包含 4 个原子补丁：
+本模块包含 6 个原子补丁：
 
 | 补丁 | Marker | 目标 |
 | --- | --- | --- |
-| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V34` | `ThreadRouteView-*.js` |
-| `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V19` | `PanelLayoutControls-*.js` |
+| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V35` | `ThreadRouteView-*.js` |
+| `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `PanelLayoutControls-*.js`（0.1.15 为 `rightPanelShortcuts-*.js`） |
 | `workspace-floating-preview-toolbar` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | `PreviewPanel-*.js` |
 | `workspace-floating-preview-responsive` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V2` | `main-*.js` |
+| `workspace-floating-mini-player` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | `ThreadPreviewMiniPlayer-*.js`（0.1.14 为 `ThreadRouteView-*.js`） |
+| `workspace-floating-preview-surface` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V1` | `ServerBrowserSurface-*.js`（0.1.14 为 `ThreadRouteView-*.js`） |
+
+0.1.15 把迷你预览窗和内置浏览器画面从对话页拆成了独立 chunk，后两个子补丁按代码特征定位这两处。0.1.14 的合并布局走同一条代码路径，尚未用真实 0.1.14 安装包复测。
 
 运行时：`lib/runtime/floating-panels-ui.mjs`、`lib/runtime/tab-bar-ui.mjs`。归属 Pack：`workspace` / 联动组 `FLOATING`。
 
@@ -99,12 +103,10 @@
 
 | 测试 | 覆盖 |
 | --- | --- |
-| Suite 5 `verifyFloatingPanelPortal` | 浮窗 portal、React DOM 加载 |
-| Suite 6 `verifyTabDrag` | 标签拖出/排序回退 |
-| Suite 7 `verifyNativePreviewPosition` / `verifyResponsiveBrowserLayout` | 原生预览坐标、响应式布局 |
-| Suite 8 `verifyWorkspaceToolbar` | 主对话工具栏、停靠/浮窗控件 |
-| Suite 10 `verifyLauncherAddress` | 启动台地址交接、浏览器搜索 |
-| `tests/e2e-real.cjs` | 浮窗拖动缩放、主侧互换、窄窗 |
+| Suite 5 `verifyExternalFloatingRuntime` | 浮窗坐标与磁吸计算、标签拖出判定、工具栏与互换按钮、面板外壳属性透传、启动台地址交接 |
+| `tests/e2e-real.cjs` | 点击按钮完成主侧互换、最大化、对话浮窗收起与恢复、窄窗；文件标签浮动、拖动、右下缩放、左侧磁吸和重新停靠 |
+
+实际窗口待验：从标签栏向下拖出和拖回、同时打开多个可交互浮窗，以及原生浏览器的定位与响应式排版。
 
 ## 7. 边界与风险
 

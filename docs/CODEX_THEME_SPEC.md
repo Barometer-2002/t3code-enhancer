@@ -6,11 +6,11 @@
 
 ## 1. 唯一基准
 
-- 视觉、排版、颜色、圆角、间距、图标线宽、组件形态，一律以 **本机 Codex 桌面版**（`OpenAI.Codex` 的 `webview.asar`）实测为准。
+- 以 **本机 Codex 桌面版实际窗口** 确定配色、排版和组件形态，结合该版本 `webview.asar` 查找生效规则。遇到显示差异先按 [桌面渲染验收](DESIGN_SPEC.md#桌面渲染验收) 对照实际窗口。
 - 历史对话、旧文档、旧主题只用于解释意图；与 Codex 实测冲突时，以实测为准。
 - 任何有意偏离必须登记在 [DESIGN_SPEC.md §4.3](DESIGN_SPEC.md#43-当前偏差登记必须显式记录)，写清原因与待复核项。
 
-## 2. Codex 关键实测值
+## 2. Codex 关键参考值
 
 | 项 | 值 |
 | --- | --- |
@@ -18,33 +18,36 @@
 | 画布 / 次表面 | `#FFFFFF` / `#F9F9F9`（深色 `#212121` / `#131313`） |
 | 边框 | 10% 墨色（深色 12% 白） |
 | 强调蓝 | `#3A83F7` |
-| 字体 | 优先 `"OpenAI Sans"`（Codex 自带，可从 `webview.asar` 提取后本机安装）；回退 `-apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", ...` |
+| 字体 | Windows 对话区实测为 Segoe UI（拉丁、数字）+ Noto Sans SC（中文），后备 Microsoft YaHei UI。源码里的 `"OpenAI Sans"` 声明在对话区没有命中，主题不用它 |
 | 等宽 | `"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", "Microsoft YaHei UI", monospace`（不要以 `ui-monospace` / `Cascadia Mono` 打头） |
-| 基础字号 | `13px`；标题 `16/18/20/24px`；代码 `12px` |
+| 字号 | 对话正文实测 `14px / 22.75px`。源码回退值（对话 `13px`、代码 `12px`）会被应用设置覆盖，不能当实测值。标题 `16/18/20/24px` |
+| 会话墨色（浅色实测） | 正文 `#1A1C1F`，过程行与过程图标 `#8A8F96`，输入占位 `#C5C7CB` |
 | 圆角 | 8 / 12.5 / 15 / 20 / 24px（`--corner-radius-scale:1.25`） |
 | 输入框圆角 | 22px（单行）/ 28px（多行） |
 | 工具栏 / 标题栏 | 46px / 44px |
 | 聊天列 | 外层 `max-width: 800px`，gutter 20px；T3 原生内容列 768px |
 | 图标有效笔画 | 主 `strokeWidth: 2`、重 `2.5`、轻 `1.5`（24 viewBox）；物理约 1.33 / 1.67 / 1.0px |
-| 过程行 | 13px / 21px，行间距 12px，图标 14px，图标到文字 24px，缩进 24px，展开 200ms |
+| 过程行 | 14px / 22px，展开子项行距 33px，图标 16px，文字起点 +24px，子项文字 +48px，展开 200ms |
 
 ## 3. 三层主题铁律
 
 `themes/chatgpt-app.json` 的 `css` 严格按两个边界注释分三层：
 
 1. **Layer 1 官方稳定层**：`/* === LAYER 1:` 到 `/* === LAYER 2:` 之前；只能用 T3 Code 官方主题文档白名单选择器。`--official` 通过 `extractOfficialTheme()` 截断此处。
-2. **Layer 2 面板精修层**：侧栏、活动树、文件预览/浏览器/终端、改动摘要卡。
+2. **Layer 2 面板精修层**：侧栏、活动树、文件预览/浏览器/终端。
 3. **Layer 3 组件伴生层**：`.t3e-*` 增强组件与 0.1.14 适配规则。
 
 禁止：删改边界注释、Layer 1 写入 `.t3e-*`、Layer 3 依赖某一版混淆类名。
 
 ## 4. T3 Code 0.1.14 必做适配
 
-- **字号跟随外观滑块**：`<html>` 根字号由「界面字号」控制；主题字号必须用 `rem` 或 `var(--font-size-code, …)`，不得写死小数 px（`13.5px` / `12.5px` 会发虚）。
-- **代码字号**：代码块 / Diff / Shell 输出使用 `var(--font-size-code, 0.75rem)`；`--diffs-font-size` 由宿主注入，不要覆盖成固定 px。
-- **字体平滑**：不要强制 `-webkit-font-smoothing`；0.1.14 根据外观设置自行处理，强行 `auto !important` 会破坏 ClearType/灰度抗锯齿的平衡。
+- **字号跟随外观滑块**：`<html>` 根字号由「界面字号」控制，主题字号使用 `rem` 或宿主字号变量。清晰度问题须核对实际字体、缩放和合成，字号声明只说明排版输入。
+- **分别控制字号**。会话正文使用 rem，输入框保留宿主提示词字号设置。代码块和 Shell 输出使用 `var(--font-size-code, 0.75rem)`，Diff 使用宿主注入的 `--diffs-font-size`。
+- **灰度抗锯齿**：主题用 `body { will-change: transform; }` 让 Windows 走灰度渲染，与 Codex 一致；不改 Electron 启动参数。删掉它会回到带彩色边缘的渲染。
+- **像素对齐**：根字号 15px 时 rem 内边距是小数，会改变字形抗锯齿。会话列左外边距取整，行内边距用整数 px。
+- **长度上限**：宿主会静默丢弃超过 100000 字符的主题 CSS，整份主题失效。加规则前先看长度。
 - **等宽字体**：不要把 `ui-monospace` / `Cascadia Mono` 排在宿主字体栈之前；保留 `Microsoft YaHei UI` 作为中文回退。
-- **OpenAI Sans**：Codex 的 `webview.asar` 自带 Regular / Medium / Semibold；本机安装后主题优先使用。字体文件属于 Codex 安装包，不纳入本仓库分发。
+- **中文字体**：字体栈里 `Noto Sans SC` 必须排在 `Microsoft YaHei UI` 之前。本机缺这个字体时回退雅黑，像素一致性随之失效。
 - **WorkRow**：0.1.14 的 `Ku`/`Ju` 在折叠时仍渲染空的第二个容器；主题必须用 `[data-v2-item-type] > div:nth-child(2):empty { display: none }` 隐藏，避免空框；展开时 `div.pb-2.ms-1` 外层必须清零 padding/边框/背景，让内层卡片独占边框，避免双层框。
 - **侧栏行**：新增 `data-testid="sidebar-draft-row"` / `"sidebar-row-folder"`；它们要复用 `sidebar-row-card` / `sidebar-row-slim` 的 9px 圆角、白色激活卡片与阴影节奏。
 - **详情块**：0.1.14 使用 `data-thread-details-block-id`（不是 `data-thread-details-block`）。
@@ -60,5 +63,8 @@
 - [ ] 三层边界注释完整；Layer 1 无 `.t3e-*`。
 - [ ] 0.1.14 选择器（sidebar-draft-row / folder、`data-thread-details-block-id`、WorkRow `:empty`）未被破坏。
 - [ ] 等宽字体栈没有把 `Cascadia Mono` 放在宿主字体之前。
+- [ ] 主题 CSS 长度小于 100000 字符。
 - [ ] `npm run test:unit` 与 `npm test` 通过；视觉改动补跑 `npm run test:e2e`。
+- [ ] 用 Codex 和 T3 Code 的桌面窗口，按[逐项对照规则](DESIGN_SPEC.md#逐项对照规则)为每个受影响的部件记录字体与字重、字号、渲染、字间距、行间距、颜色和对齐。对同文、同宽、同状态样本做原始像素叠加。
+- [ ] 记录实测范围和待验项。主题文件已同步、CSS 计算值和隔离浏览器用例各自报告，桌面验收状态由实际窗口证据决定。
 - [ ] 同步更新 [modules/theme.md](modules/theme.md) 与 [DESIGN_SPEC.md](DESIGN_SPEC.md) 的偏差登记。

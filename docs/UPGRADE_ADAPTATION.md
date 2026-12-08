@@ -150,6 +150,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 - [ ] `MARKER` / `LEGACY_MARKERS` 更新清单；
 - [ ] 外置运行时登记与零 `import` 确认；
 - [ ] 测试结果：`test:unit` / `test` / `test:full` / `test:e2e`（注明哪些未跑、为什么）；
+- [ ] 涉及外观时提供 [桌面渲染验收](DESIGN_SPEC.md#桌面渲染验收) 记录。分别记录计算样式、隔离回归和两端窗口证据，标明未覆盖的区域。
 - [ ] 文档同步清单；
 - [ ] 未实机验证的平台/边界说明。
 
@@ -171,7 +172,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | `useI18n` / `useFormatMessage` 在部分 chunk 实为 `useGT` / `useMessages` | 中文界面露出英文或 `:eyJ...` 尾串 | 传 `{$_hash,$_tree}` 编译消息，或使用本工具自己的中英标签映射；不要给 `useGT` 传裸字符串 |
 | `resolveAccountLimits` 增加第 5 参 `model`，新增 `{kind:"pool"}` / `quotaAccounts` | 共享额度池显示 `—` | 传当前模型，并在账号维度缺失时回退 pool 窗口 |
 | `findSpeedTrait` 把 `ultracode` 拆到 `ultracodeToggle` | Ultracode 开关消失 | 在推理面板单独渲染并调用 `changeBoolean` |
-| `<html>` 根字号由界面滑块控制，`--font-size-code` 控制代码字号 | 主题写死 px 导致滑块无效、字号发虚 | 字号用 rem / `var(--font-size-code)`；不要强制 `-webkit-font-smoothing` |
+| `<html>` 根字号由界面滑块控制，`--font-size-code` 控制代码字号 | 写死字号会让相应滑块失效 | 使用 rem 或宿主字号变量，保留宿主字体平滑设置 |
 | `@pierre/diffs` / `@pierre/trees` 迁入 Shadow DOM | 外部 CSS 选择器失效 | 用主题 `colors`/`variants` 与可继承变量，不要猜 Shadow 内部类名 |
 | `WorkRow` 折叠时仍渲染空第二个容器 | 每条工具行下方出现空框 | `:empty { display:none }`，并避免展开态双层边框 |
 | 同一 chunk 可能有多条 `import` 声明 | `ensureChunkImport` 只查第一条，重复注入同名导入导致构建失败 | 遍历所有同路径 import，找到所需 export 后复用 |

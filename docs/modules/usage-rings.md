@@ -6,7 +6,7 @@
 
 `usage-rings` 是体量最大的模块：把 T3 Code 的原生输入框底栏升级为 ChatGPT / Codex 风格的 `+` 菜单、常驻权限、合一模型/思考深度面板、`5h/7d` 双环额度、上下文占比与实时 `tok/s` 统计。
 
-- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V41`）
+- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V42`）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（约 5,000 行，零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ThreadRouteView-*.js`
 - 归属 Pack：`composer`
@@ -17,8 +17,8 @@
 
 - 原回形针按钮升级为圆形 `+`（32×32，17px 图标，1.65px 线宽）。
 - 菜单收纳 7 类上下文：本地文件/图片、目录、当前预览页、工作区文件（`@`）、PR、联机环境、技能/历史对话。
-- 键盘：`↑`/`↓` 移动，`Shift+Enter` 连续附加不关闭，`Enter` 选中，`Esc` 退出。
-- 图标统一 15px；浮层与用量/上下文卡共用 288px 宽、14px 圆角、8px 行底纹。
+- 键盘：`↑`/`↓` 移动，`Shift+Enter` 附加后焦点留在搜索框，`Enter` 选中并关闭，`Esc` 先清空查询，再退出。
+- 图标统一 15px；权限、模型、思考深度、用量、上下文浮层共用 `.t3e-card`：288px 宽、14px 圆角、8px 页边距、行内再缩进 8px（文字左缘 16px）、8px 行与内嵌框圆角；标题 13px/600，正文 13px，辅助 12px，大数字 15px。`+` 菜单保留宽版，沿用同样的圆角、间距与字号。
 
 ### 2.2 常驻权限按钮
 
@@ -31,7 +31,7 @@
 - 选择模型面板：2×2 Harness 网格（超过 4 个可展开）、模型搜索、按 Claude / Codex 切换额度视图、访问权限切换、思考深度直达。
 - 思考深度面板：可点击/拖拽/键盘吸附的分段滑块；最高档点亮蓝紫星空流光并联动加速开关；右侧一键恢复默认。
 - **速度档位**：模型与推理弹窗显示当前模型支持的 Standard / Fast / Ultrafast；Fast 实心单闪电，Ultrafast 紫色双闪电；只支持两档的模型继续显示两档。解析逻辑：`t3ClassifySpeedTier()` / `t3ResolveSpeedOptions()`。
-- **Ultracode 开关**：0.1.14 的 `findSpeedTrait` 把 `ultracode` 从 `columnToggles` 拆到独立的 `ultracodeToggle`；推理面板会额外渲染 Ultracode 开关，点击直接调用宿主的 `changeBoolean`，不再静默吞掉该能力。
+- **Ultracode 开关**：0.1.14 的 `findSpeedTrait` 把 `ultracode` 从 `columnToggles` 拆到独立的 `ultracodeToggle`；推理面板会额外渲染 Ultracode 开关，点击直接调用宿主的 `changeBoolean`，不再静默吞掉该能力。Ultracode 不是速度档位：它是分隔线下的独立开关行，不用闪电图标。不支持速度档位的模型不绘制左上角闪电。
 
 ### 2.4 额度双环
 
@@ -67,6 +67,7 @@
 4. **左下角**：注入 `T3ComposerPlusMenu`、`T3ComposerPermissionsBtnMemo`、`T3ComposerQuotaRingMemo`。
 5. **右下角**：在 controls 容器最前面注入 `T3ComposerContextRingMemo`。
 6. **Chat view 返回**：用 `T3RingsCtxProvider` 包裹整个聊天视图，透传 `threadRef`、额度、上下文、turnItems 等；内部再挂 `T3ComposerCtxProvider` 给输入框子树。
+7. **附件插入**：桥接函数以 `(text, "end", options)` 调用宿主。连续附加传入 `focus: false`，避免编辑器在下一帧夺回焦点。
 
 ### 3.2 宿主绑定解析
 

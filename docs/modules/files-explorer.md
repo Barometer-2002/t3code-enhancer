@@ -6,20 +6,20 @@
 
 把 T3 Code 右侧「文件」面板升级为 ChatGPT 风格的三段式变更浏览：
 
-1. **所有更改**：按目录树展示本轮所有变更文件，显示增删统计。
-2. **已更改的文件**：只列有变更的文件，支持搜索。
+1. **所有更改**：一行入口，显示变更文件数，点击打开右侧 Diff 面板。
+2. **已更改的文件**：只含变更文件的目录树，支持搜索。
 3. **所有文件**：普通文件树浏览。
 
-- 补丁：`lib/patches/files-changes-explorer.cjs`（Marker `T3_FILES_CHANGES_EXPLORER_V12`）
+- 补丁：`lib/patches/files-changes-explorer.cjs`（Marker `T3_FILES_CHANGES_EXPLORER_V13`）
 - 运行时：`lib/runtime/files-explorer-ui.mjs`
 - 目标：`FilePreviewPanel-*.js`
 - 归属 Pack：`chat`
 
 ## 2. 用户可见行为
 
-- 右侧文件面板顶部具备三段切换：「所有更改 / 已更改的文件 / 所有文件」。
-- 「所有更改」按 git 变更构建树，目录可展开/收起，文件显示 `+N -M`。
-- 工作区干净但分支已有提交时，上半区不会消失：运行时读取 `status.branchChanges` 的汇总，并在需要时用 `gitQueries.diffPreview({sourceKind:"branch-range", metadataOnly:true})` 取回分支 diff 的文件列表，与工作区未提交文件合并去重。这样「已更改的文件 / 所有文件」双层结构始终反映分支真实差异。
+- 右侧文件面板上下分三段：「所有更改」入口、「已更改的文件」、「所有文件」，后两段可分别折叠。
+- 「已更改的文件」按 git 变更构建树，目录可展开/收起。新文件标 `+`，修改过的标圆点；不显示增删行数。
+- 工作区干净但分支已有提交时，上半区照常显示。运行时用 `gitQueries.status` 读取工作区文件与分支基准，再用 `reviewQueries.diffPreview` 请求 `metadataOnly: true`。从返回的 `sources` 取出 `branch-range` 文件，与工作区文件按归一化路径合并。同一路径只显示一次，新增标记取自变更类型。
 - 搜索框只过滤文件，不破坏目录层级；清空搜索后恢复完整树。
 - 「全部展开/收起」与三段视图联动；展开状态在切换后保持一致。
 - 点击文件在右侧打开预览/Diff，与行内 Diff 的文件链接共享选中状态。
@@ -29,7 +29,7 @@
 
 ### 3.1 补丁注入点
 
-1. **跨 chunk 依赖**：`ctx.ensureChunkImport` 解析 `gitQueries.refreshStatus`、`useQuery`、`diffPanelStore.selectGitScope`、`rightPanelStore.pendingMaximizeThreadKey`。
+1. **跨 chunk 依赖**：`ctx.ensureChunkImport` 解析 `gitQueries.status`、`reviewQueries.diffPreview`、`useQuery`、`diffPanelStore.selectGitScope`、`rightPanelStore.pendingMaximizeThreadKey`。
 2. **memo 锚点**：定位 `FilePreviewPanel` 的 React Compiler memo 条件（`resizable` + 子组件 + `onClick` / `onKeyDown`），在条件中追加 `threadRef` 比较，确保切换会话时重建布局。
 3. **返回锚点**：定位 `data-file-browser-panel` 的返回 JSX，把原生子节点（header/error/more/loading/allFiles）替换为 `T3FilesChangesLayout`，透传 `environmentId`、`cwd`、`threadRef`、`searchQuery`、`selectedPath`、`onOpenFile`、`hostFolder`。
 4. **展开全部同步**：若宿主存在 `expandAll` 回调，注入 `t3FeExpandRef`，让三段视图与宿主展开状态同步。
@@ -41,13 +41,13 @@
 | --- | --- |
 | `t3NormalizeRelPath(raw)` | 去 `./`、统一 `/`、Windows 盘符小写 |
 | `t3BuildChangedFileTree(files, query)` | 把 git 变更文件构建成目录树，按查询过滤 |
-| `T3FeChangedTreeNodes` | 渲染「所有更改」树 |
+| `T3FeChangedTreeNodes` | 渲染「已更改的文件」树 |
 | `T3FilesChangesLayout` | 三段布局壳：header、error、more、loading、allFiles |
-| `createFilesExplorerRuntime(host)` | 注入 `gitQueries` / `useQuery` / `diffPanelStore` / `rightPanelStore` |
+| `createFilesExplorerRuntime(host)` | 注入 `gitQueries` / `reviewQueries` / `useQuery` / `diffPanelStore` / `rightPanelStore` |
 
 ## 4. 关键设计约束
 
-- **目录树只由变更文件构建**：「所有更改」不扫描全仓库，避免大仓库卡顿。
+- **目录树只由变更文件构建**：变更树不扫描全仓库，避免大仓库卡顿。
 - **搜索只过滤文件**：目录节点保留其祖先链，不能因为过滤把空目录留下。
 - **选中状态共享**：点击文件仍走宿主 `onOpenFile`，不自己发请求。
 - **展开状态**：三段视图的展开/收起通过 `expandAllSyncRef` 与宿主同步；切换会话时重置。
@@ -57,7 +57,7 @@
 
 - 目标指纹：`FilePreviewPanel` + `hostFolder` / `onOpenFile`，并满足 `selectedPath` / `selectedFilePath` 之一 + `data-file-browser-panel` / `searchQuery` 之一。
 - 关键结构：memo 条件、`data-file-browser-panel` 返回 JSX、`expandAll` 回调、`unsafeCSS`。
-- 跨 chunk：`vcs`、`query`、`diffPanelStore`、`rightPanelStore` 的语义特征。
+- 跨 chunk：`vcs`、`review`、`query`、`diffPanelStore`、`rightPanelStore` 的语义特征。
 - 新版若把文件面板拆成多个组件，优先扩展 `targetSpec.includes` 与结构谓词，不要写死 chunk 文件名。
 
 ## 6. 测试映射
