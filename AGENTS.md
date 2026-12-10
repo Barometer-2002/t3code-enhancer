@@ -1,6 +1,6 @@
 # t3code-enhancer 开发者指南与初始化约束
 
-本文件面向 **AI Agent（作为项目初始化约束）** 与 **人类开发者**，沉淀硬性红线、隐蔽机制与真实踩坑经验；完整的系统分层拓扑、19+1 补丁映射表、四条核心流程图与接手开发路径见 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**，用户使用说明见 [README.md](README.md) 与 [使用教程.md](使用教程.md)。
+本文件面向 **AI Agent（作为项目初始化约束）** 与 **人类开发者**，沉淀硬性红线、隐蔽机制与真实踩坑经验；完整的系统分层拓扑、21 个通用补丁及 1 个 macOS 独立模式补丁的映射表、四条核心流程图与接手开发路径见 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**，用户使用说明见 [README.md](README.md) 与 [使用教程.md](使用教程.md)。
 
 **文档体系（改代码前先读对应文档）**：
 
@@ -20,7 +20,7 @@
 - **修改范围红线**：所有功能仅通过本地 ASAR 静态重打包、外置零混淆 ESM 运行时与主题 JSON 生效；**禁止改动 AI Agent 核心执行引擎、模型通信协议与用户会话/工作区数据结构**。
 - 主题或 UI 运行时改动先读 [设计规范](docs/DESIGN_SPEC.md) 与 [主题检查表](docs/DESIGN_SPEC.md#7-主题改动硬性检查表)。遇到颜色、字形清晰度、行距或排版争议，按 [桌面渲染验收](docs/DESIGN_SPEC.md#桌面渲染验收) 对照 Codex 与 T3 Code 实际窗口。将源码值、截图取样、隔离浏览器测试、桌面窗口实测按各自证据范围记录，桌面证据缺失时标为待验。
 - **三端归档形态差异（切忌按平台硬编码）**：
-  - **Windows**：双档分离（`server.asar` 含 17 项服务端/前端补丁，`app.asar` 含 2 项桌面主进程补丁），默认由 `getArchiveTargetPaths()` 自动成对处理；显式 `--asar` 单档只改目标文件并提示跳过的跨端补丁。
+  - **Windows**：双档分离（`server.asar` 含 19 项服务端/前端补丁，`app.asar` 含 2 项桌面主进程补丁），默认由 `getArchiveTargetPaths()` 自动成对处理；显式 `--asar` 单档只改目标文件并提示跳过的跨端补丁。
   - **Linux（AppImage / `.deb`）与 macOS**：单档合并 `app.asar`（同时含 `apps/server/*` 与 `apps/desktop/*`）。必须始终用 `applicablePatchesForArchive()` 按归档内容过滤补丁。
   - **macOS 禁止原地改包**：`assertSafeAsarTargets()` 硬拦截对 `.app/Contents/Resources/*.asar` 的直接 `--asar` 写入（否则破坏代码签名与 `ElectronAsarIntegrity`）；必须经 `macos.cjs` / `--app` 在独立副本上重建并重签名。
 - **Windows 运行锁与测试隔离**：运行中的 T3 Code（含当前承载 Agent 的宿主进程）会锁定生产目录的 `server.asar` / `app.asar`。开发与测试严禁直接覆盖正在运行的生产 ASAR；本机生效需先彻底退出 T3 Code 后执行 `node cli.cjs repair`。
@@ -120,7 +120,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，混淆名（如 `Cs`、`ve`
 | 命令 | 覆盖范围 | 典型耗时 | 使用时机 |
 | --- | --- | --- | --- |
 | `npm run test:unit` | 纯逻辑单测（Suite 1 ~ 3.7，无需安装 T3 Code） | `< 1s` | 改纯算法/CLI 解析/主题校验时快速迭代 |
-| `npm test` | 真实 `0.1.15` 双端全量构建 + 19 补丁/6 外置运行时 + 全部 UI/交互/安全/去遥测/托盘校验（Suite 1 ~ 16） | `~30s` | **每次改动后的默认必跑门禁** |
+| `npm test` | 真实 `0.1.15` 双端全量构建 + 21 补丁/6 外置运行时 + 全部 UI/交互/安全/去遥测/托盘校验（Suite 1 ~ 16） | `~30s` | **每次改动后的默认必跑门禁** |
 | `npm run test:full` | 追加 Suite 17（v0.1.99 跨版本变异压测）与 Suite 18（Linux/macOS 合并单档 + Windows 双端事务回滚矩阵，已采用 `createSlimAsar` 精简真实内容夹具） | `~5min` | 改 `engine`/`resolver`/`asar`/跨端安装事务，或发版打 ZIP 前必跑 |
 
 ### 提交前自检 Checklist

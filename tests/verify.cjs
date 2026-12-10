@@ -4692,7 +4692,12 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     const otherEntries = serverMutant.asar.entries.filter((entry) => entry.key !== viewerKey);
     const viewerRecord = serverMutant.asar.byKey.get(viewerKey);
     const duplicate = { ...viewerRecord, key: viewerKey.replace("changeViewer", "secondViewer") };
-    for (const [entries, expected] of [[otherEntries, /found 0 across/], [[...otherEntries, viewerRecord, duplicate], /found 2 across/]]) {
+    const originalNameViewer = { ...viewerRecord, key: resolveFileDiffKey(serverBaseline.asar) };
+    for (const [entries, expected] of [
+      [otherEntries, /found 0 across/],
+      [[...otherEntries, viewerRecord, duplicate], /found 2 across/],
+      [[...otherEntries, originalNameViewer, duplicate], /found 2 across/],
+    ]) {
       assert.throws(() => resolveFileDiffKey({ ...serverMutant.asar, entries }), expected);
     }
     const mutantInspected = inspectArchive(serverMutant.path);

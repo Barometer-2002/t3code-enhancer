@@ -13,7 +13,7 @@
 
 - Windows 0.1.15 原版双档经 `node scripts/adapt-probe.cjs` 探测，服务端 19 项、桌面端 2 项均为 `verified`。
 - 修复前，原版全量构建成功，Suite 17 的精简归档出现 `FileDiff ... found 0 across 140 candidates`。原版文件面板尚未引用此组件，按原始导入收集依赖会漏收它。
-- 测试夹具现在用补丁本身的语义指纹收录组件。Suite 17 将它改名为 `changeViewer-MUT99999.js`，验证未知文件名下的查找、实际构建与 ESM 链接。另一个 chunk 带有相同错误文案但导出不同；解析器会排除它，并在有效导出缺失或两个 chunk 均有有效导出时报错。合成版本号 0.1.99 仅用于压力测试。
+- 测试夹具用补丁本身的语义指纹收录组件。Suite 17 将它改名为 `changeViewer-MUT99999.js`，验证未知文件名下的查找、实际构建与 ESM 链接。解析器排除导出不符的同文案 chunk，并在有效导出缺失或重复时报错。即使有效候选之一保留 `FileDiff-*` 前缀，重复匹配也会中止构建。合成版本号 0.1.99 仅用于压力测试。
 - 隔离浏览器覆盖单栏和分栏各 14 组主题与外观组合、整轮改动卡、徽标跳转与两棵文件树保留。
 
 ## 验收与打包
@@ -22,7 +22,7 @@
 
 ```sh
 node scripts/preflight.cjs --full --e2e --strict-clean
-node scripts/pack-release.cjs --json
+node scripts/pack-release.cjs --write-notes --json
 ```
 
 ## 已知问题与待验范围

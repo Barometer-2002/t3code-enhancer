@@ -10,7 +10,7 @@
 2. **已更改的文件**：只含变更文件的目录树，支持搜索。
 3. **所有文件**：普通文件树浏览。
 
-- 补丁：`lib/patches/files-changes-explorer.cjs`（Marker `T3_FILES_CHANGES_EXPLORER_V14`）
+- 补丁：`lib/patches/files-changes-explorer.cjs`（Marker `T3_FILES_CHANGES_EXPLORER_V15`）
 - 运行时：`lib/runtime/files-explorer-ui.mjs`
 - 目标：`FilePreviewPanel-*.js`
 - 归属 Pack：`chat`
@@ -69,7 +69,7 @@
 | Suite 16 `verifyFilesChangesExplorer` | 树归一化、搜索展开、三段 DOM 结构、展开全部同步；工作区干净但分支有提交时仍渲染 changed-files 行 |
 | 隔离 E2E | 文件名显示分支 Diff，徽标定位第一处改动，右侧两棵树保持可见 |
 | Suite 2 ~ 4 | `files-explorer-ui` 资产、桥接、Marker |
-| Suite 17 | 宿主 FileDiff 改名后仍可构建并链接；相同文案但错误导出的 chunk 会被排除；缺失或出现两个有效候选时须报错 |
+| Suite 17 | 宿主 FileDiff 改名后仍可构建并链接。导出不符的同文案 chunk 会被排除。缺失或出现两个有效候选时须报错，即使其中一个保留原文件名。 |
 
 ## 7. 边界与风险
 

@@ -21,7 +21,7 @@ flowchart TD
     Engine["补丁构建与校验引擎: lib/engine.cjs"]
     AST["语义定位与 AST 门禁: lib/resolver.cjs + lib/js-ast.cjs + lib/runtime-loader.cjs"]
     ASAR["归档读写层: lib/asar.cjs"]
-    Patches["19+1 原子补丁: lib/patches/*.cjs"]
+    Patches["21 个通用补丁和 1 个 macOS 独立模式补丁"]
     Runtime["6 外置零混淆 ESM 运行时: lib/runtime/*.mjs"]
 
     Entry --> CLI
@@ -73,7 +73,7 @@ flowchart TD
 | 11 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_USAGE_RINGS_V42` | `usage-rings-ui.mjs` |
 | 12 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V8` | — |
 | 13 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_NEW_CHAT_LAYOUT_V14` | — |
-| 14 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V14` | `files-explorer-ui.mjs` |
+| 14 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V15` | `files-explorer-ui.mjs` |
 | 15 | `workspace-floating-panels` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_WORKSPACE_FLOATING_PANELS_V35` | `floating-panels-ui.mjs` |
 | 16 | `workspace-floating-tab-bar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PanelLayoutControls-*.js` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `tab-bar-ui.mjs` |
 | 17 | `workspace-floating-preview-toolbar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PreviewPanel-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | — |
@@ -209,7 +209,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 | 维度 | Windows（`cli.cjs`） | Linux AppImage（`linux.cjs`） | Linux `.deb`/解包（`cli.cjs`） | macOS（`macos.cjs`，Apple Silicon 实测） |
 | --- | --- | --- | --- | --- |
 | 归档形态 | `server.asar` + `app.asar` 双档分离 | 单档合并 `app.asar`（解压 `squashfs-root`） | 单档合并 `app.asar` | 单档合并 `app.asar`（独立副本 `.app`） |
-| 补丁数 | 17（server）+ 2（desktop） | 19 | 19 | 19（共享）或 20（独立含 `macos-user-data`） |
+| 补丁数 | 19（server）+ 2（desktop） | 21 | 21 | 21（通用）+ 1（独立模式专用的 `macos-user-data`） |
 | 运行态检测 | PowerShell / WMI 进程检查 + 文件锁 | `/proc` 可执行文件/路径检测（`isLinuxAppRunning`） | 同左 | `lsof -w -t` 按可执行文件 inode 检测 |
 | 隔离与启动 | 原地替换 + `.before-t3code-enhancer` 备份 | `~/.local/share/t3code-enhancer/` + `launch.sh`（端口 3774） | 原地替换 + 备份 | `~/Applications/T3 Code Enhancer.app` + `Info.plist` + ad-hoc `codesign` |
 | 特殊约束 | 关闭托盘后才可写入 | 首装校验官方 AppImage SHA-256 | 支持 `--asar` | 禁止 `--asar` 原地改 `.app`，必须经 `--app` 重建并更新 `ElectronAsarIntegrity` |
@@ -218,7 +218,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 
 - `tests/verify.cjs` 提供三种执行模式。
   - `npm run test:unit`（`--unit`，`<1s`）：Suite 1 ~ 3.7（主题三层分离、纯算法、跨平台 CLI 路由与行尾规范，零外部依赖）。
-  - `npm test` 运行 Suite 1 至 16，在本机原版 `server.asar` 和 `app.asar` 上构建 19 项补丁与 6 个外置运行时，验证 UI、交互、去遥测和托盘行为。本次使用 T3 Code 0.1.15。
+  - `npm test` 运行 Suite 1 至 16，在本机原版 `server.asar` 和 `app.asar` 上构建 21 项补丁与 6 个外置运行时，验证 UI、交互、去遥测和托盘行为。本次使用 T3 Code 0.1.15。
   - `Suite 12.5 verify014Contracts` 额外锁定 0.1.14 的真实契约：`anchorKey` / 单参 `onToggleWorkEntry`、五项时间线统计导入、`Tool calls` 编译消息、`resolveAccountLimits` 第 5 参、`pool`/`quotaAccounts`、`ultracodeToggle`、机器负载环形图、侧栏最近搜索、浮窗中英标题与主题 0.1.14 适配规则。
   - `npm run test:full` 增加 Suite 17 和 18。Suite 17 用合成的 `v0.1.99` 归档检验 chunk 重命名、标识符改名、memo 槽位偏移、跨 chunk 导出、失配中止和 ESM 链接。Suite 18 检验三端归档、安装、损坏修复、缩减方案和事务回滚。两者均通过 `createSlimAsar()` 从基线提取目标 chunk 及其直接依赖。
 

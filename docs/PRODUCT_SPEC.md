@@ -32,7 +32,7 @@
 
 ## 3. 模块地图
 
-产品由 **5 个功能模块（PACKS）** 组成，共 **19 个原子补丁**，另有 1 个 macOS 独立模式补丁：
+产品由 **5 个功能模块（PACKS）** 组成，共 **21 个通用补丁**，另有 1 个 macOS 独立模式专用补丁。
 
 | Pack | 名称 | 原子补丁 | 外置运行时 |
 | --- | --- | --- | --- |
@@ -40,7 +40,7 @@
 | `privacy` | 隐私与去遥测 | 5 个（服务端核心/Relay/Client/设置 UI/桌面主进程） | — |
 | `composer` | 输出框与额度圈 | `usage-rings` | `usage-rings-ui.mjs` |
 | `chat` | 聊天分级与 Diff | 6 个（时间线 2、Diff 3、文件栏 1） | `timeline-ui.mjs`、`inline-diff-ui.mjs`、`files-explorer-ui.mjs` |
-| `workspace` | 整体界面与小窗交互 | 7 个（侧栏 2、浮窗 4、托盘 1） | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
+| `workspace` | 整体界面与小窗交互 | 9 个（侧栏和对话布局 2、浮窗 6、托盘 1） | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
 
 原子补丁与目标文件、Marker、运行时的完整映射见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 

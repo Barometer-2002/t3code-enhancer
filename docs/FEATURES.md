@@ -123,7 +123,7 @@
 | 托盘唤醒 / 改回直接退出 | Windows/Linux 单击托盘图标唤回；右键取消勾选「关闭窗口时最小化到托盘」 |
 
 <details>
-<summary>进阶查阅：全部 19+1 项原子补丁与 6 个外置运行时对照表</summary>
+<summary>21 个通用补丁、1 个 macOS 独立模式补丁与 6 个外置运行时对照表</summary>
 
 | 所属模块 | 补丁 ID | 联动组 | 作用范围 | 外置运行时 | 职责 |
 | --- | --- | --- | --- | --- | --- |
@@ -145,6 +145,8 @@
 | `workspace` | `workspace-floating-tab-bar` | `FLOATING` | 前端 | `tab-bar-ui.mjs` | 新标签页启动台、标签拖出与排序限位 |
 | `workspace` | `workspace-floating-preview-toolbar` | `FLOATING` | 前端 | — | 浏览器浮动入口统一至标签栏 |
 | `workspace` | `workspace-floating-preview-responsive` | `FLOATING` | 前端 | — | 浏览器浮窗随宽度实时响应式排版 |
+| `workspace` | `workspace-floating-preview-surface` | `FLOATING` | 前端 | — | 让预览内容可在浮窗中显示 |
+| `workspace` | `workspace-floating-mini-player` | `FLOATING` | 前端 | — | 主对话小窗收起、恢复与关闭 |
 | `workspace` | `desktop-tray` | — | 桌面主进程 | — | 三端后台系统托盘 |
 | macOS 独立模式 | `macos-user-data` | — | 桌面主进程 | — | 隔离 Electron `userData` 目录以和官方版并存 |
 
