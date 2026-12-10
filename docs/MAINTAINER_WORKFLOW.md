@@ -29,7 +29,7 @@ GitHub Actions 在三端执行静态门禁、单测与验包。本机使用原�
 
 ## 高级命令行选项
 
-日常命令和交互菜单见 [README](../README.md#cli-命令参考)。`install`、`status`、`repair`、`uninstall` 和 `build` 可加 `--` 调用，`restore` 是 `uninstall` 的别名。无参默认执行 `status`，`-v` 显示版本，`-h` 显示帮助。
+日常命令和交互菜单见 [README](../README.md#安装与使用教程)。`install`、`status`、`repair`、`uninstall` 和 `build` 可加 `--` 调用，`restore` 是 `uninstall` 的别名。无参默认执行 `status`，`-v` 显示版本，`-h` 显示帮助。
 
 | 选项 | 适用命令 | 作用 |
 | --- | --- | --- |
