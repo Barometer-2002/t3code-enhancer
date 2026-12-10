@@ -448,3 +448,35 @@ node scripts/pack-release.cjs --write-notes --json
 代码和 QA 的条目依据评审线程的执行记录。第一轮评级仅发布评审已出具。Windows 原生窗口视觉和 Linux/macOS 原生窗口、签名及桌面集成仍属实机验证范围。
 
 修订后已用本机 0.1.15 原版归档确认唯一导出可解析、零匹配和双匹配均报错。正常文件名和改名两种输入均通过补丁应用、注入作用域检查、ESM 语法及导出核对。最终提交的完整门禁日志和新版 ZIP 应与该提交的 SHA 一起记录。
+
+## 历史更新记录
+
+- **`v0.2.4`** — 适配 T3 Code `0.1.15`：
+  - 统一弹层卡片样式，供应商可拖动排序，Ultracode 改为独立开关，顶部栏压缩，启动台改版；
+  - 刷新 19 项服务端/前端补丁与 2 项桌面主进程补丁的 `0.1.15` 基线哈希与语义指纹，不再保证旧版本；
+  - 适配 `gt-react` 编译态 i18n Hook、浮动面板属性转发、分包解析与 `issuePresentation` 合并 chunk；
+  - 修复时间线与侧栏注入函数的局部变量遮蔽，避免 `useI18n` 被同名局部变量覆盖；
+  - 修复侧栏「新聊天」图标在 `0.1.14` 结构下误匹配的问题，并保留宿主新增的「最近搜索」历史菜单；
+  - 新增「机器负载」三环卡片：CPU / 内存 / 磁盘与用量、上下文使用同一套环形图语言，压力升高变色、断连隐藏；
+  - 补齐 0.1.14 的 Ultracode 开关、共享额度池（`pool`）与 HTTP `quotaAccounts` 窗口；
+  - 主题字号改为跟随「设置 → 外观」的界面/代码字号滑块，清理小数 px 字号；侧栏草稿行、文件夹子行与折叠工具行空框按 0.1.14 新结构适配。
+- **`v0.2.2`** — 速度档位与安装恢复修复：
+  - **区分 Codex 速度档位（[#10](https://github.com/Barometer-2002/t3code-enhancer/issues/10)）**：模型与推理弹窗显示当前模型支持的 `Standard` / `Fast` / `Ultrafast`，可直接选择；Fast 使用实心单闪电，Ultrafast 使用紫色双闪电，弹窗提示与底栏模型按钮同步区分；只支持两档的模型继续显示两档。
+  - Windows 双档恢复按当前客户端版本筛选备份，发现版本冲突时停止。仅操作主题会保留补丁安装记录。
+  - Linux 和 macOS 会在归档之外保存模块方案，归档损坏后可按原选模块恢复。
+  - `repair --patch-only` 沿用已选模块和排除项。
+- **`v0.2.1`** — 缺陷修复与细节优化：
+  - **修复点击输入框 `+` 菜单报错（[#9](https://github.com/Barometer-2002/t3code-enhancer/issues/9)）**：修正 `usage-rings`（升级至 `V36`）对 `useStore` 的解析逻辑，直接对齐宿主 `ThreadRouteView` 读取 `canAttachEnvSelector` 所用的 `useAtomValue` Hook，避免误绑定 Zustand 两参函数导致 `TypeError: e.getState is not a function`；
+  - **修复高透明度主题下新建页托架透底重影**：调整 `new-chat-layout`（升级至 `V11`）与 `ChatGPT App` 主题中 `.t3e-nc-tray` 为零重叠齐平贴合输入框上沿（`margin: 0 var(--chat-composer-drawer-inset, 22px) 0`），彻底消除在 Ocean / Grove / Ember / Iris / T3 Chat 等玻璃透明输入框顶部透出 14px 托架底边的问题；
+  - **文件预览路径栏左对齐**：调整 `ChatGPT App` 主题中 `[data-file-breadcrumbs]` 外边距为 `margin-inline: 0 auto`，消除路径胶囊左侧大片留白并保持右侧操作按钮靠右；
+  - **新增 AI 一键安装与主题快速定制指南**：在教程中提供开箱即用的 AI 提示词，用户可直接交给 AI 完成环境引导，并基于 `themes/chatgpt-app.json` 快速生成独立可热切换的自定义配色与视觉主题；
+  - **补强门禁与回归测试**：新增提交前门禁/打包/发版脚手架（`preflight` / `release:pack` / `release:publish`）、GitHub Actions 跨平台 CI，以及针对 `+` 菜单展开、权限/模型弹窗、托架零透底与文件预览路径栏左对齐的单测与独立浏览器 E2E 回归校验。
+- **`v0.2.0`** — 正式转正发布（整合 `preview.1` / `preview.2` 与跨主题工作区布局修订）：
+  - **官方 `0.1.13` 全面适配**：全部 19+1 项补丁升级至 `verified` 并保留 `0.1.12` 双版本兼容；跨主题（T3 Chat / Grove / Ocean / Ember / Iris / ChatGPT App）工作区、新建页图标、侧栏搜索与新聊天按钮、右侧标签栏与自适应启动台、Windows WCO 标题栏避让、暗色 Diff 与额度圈主题强调色全链路对齐；
+  - **完整交互与隐私能力**：5 大模块 + 5 档预设、5 层全链路去遥测与三端后台系统托盘、三层主题架构、圆形 `+` 菜单与实时 `tok/s` 统计、同文件折叠与行内 Diff、三段文件侧栏、多浮窗与 `Alt+S` 主侧互换；
+  - **跨端与升级可靠性**：6 块零混淆外置 ESM 运行时、AST 跨版本语义适配引擎与四道门禁、Apple Silicon macOS 真机修复与 Linux 自定义 `T3CODE_HOME` 完善、`.t3code-enhancer-plan.json` 方案持久化（官方覆盖升级后裸跑 `repair` 自动无损恢复）、新增 `npm run test:e2e` 独立浏览器回归测试。
+  - *升级提示*：此前已安装 `v0.1.x`、`v0.2.0-preview.1` 或 `v0.2.0-preview.2` 的用户，退出 T3 Code（含托盘）后运行 `repair.cmd` 或 `node cli.cjs repair` 即可自动升级至 `v0.2.0`。
+- **`v0.2.0-preview.2`（历史预览归档）** — 首次完成 T3 Code `0.1.13` 适配、macOS Apple Silicon 修复与 `.t3code-enhancer-plan.json` 覆盖升级恢复。
+- **`v0.2.0-preview.1`（历史预览归档）** — 上线 5 大模块与 5 档预设、5 层去遥测、三端后台托盘、外置运行时架构与 18 组自动化验证。
+- **`v0.1.1`** — 新增 macOS 基础适配、思考深度最高档动效与窄输入栏布局修复。
+- **`v0.1.0`** — 首个公开版本，支持 T3 Code `0.1.11` 的 Windows 与 Linux AppImage。

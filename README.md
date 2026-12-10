@@ -1,97 +1,24 @@
-<div align="center">
-
-<img src="assets/icon.svg" alt="t3code-enhancer" width="64" height="64" />
-
 # t3code-enhancer
 
-**让 T3 Code 更接近 ChatGPT 桌面版**<br/>
-更顺眼的整体界面 · 更干净的隐私去遥测 · 后台系统托盘 · 更顺手的对话与多浮窗工作区
+<img src="assets/icon.svg" alt="" width="56" height="56" />
 
-<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/version-v0.2.4-7c3aed?style=flat-square" alt="Version" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.15"><img src="https://img.shields.io/badge/T3_Code-0.1.15-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
+为 T3 Code 增加 ChatGPT App 风格主题、会话与工作区交互、系统托盘和遥测关闭选项。
 
-**[⬇ 下载最新正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** · [实机演示](#实机演示) · [核心体验](#核心体验) · [安装与使用教程](#安装与使用教程) · [选择安装方案](#选择安装方案) · [AI 定制主题](#ai-一键安装与主题定制) · [文档导航](#文档导航)
+**源码 `v0.2.5`** · 适配 T3 Code `0.1.15` · 需要 Node.js `20` 或以上
 
-<sub>纯本地运行 · 零外部依赖 · 自动保留原版备份，随时一键还原</sub>
-
-</div>
-
-## 实机演示
-
-开发者可在 Windows 上运行 `npm run test:e2e`，从本机原版归档构建独立测试实例，复查主题切换、启动台及浮窗交互。运行条件和截图方式见[浏览器测试说明](docs/ARCHITECTURE.md#独立浏览器测试windows)。
-
-以下动图录制于 T3 Code `0.1.12` 客户端（点击图片可放大查看）：
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>整体界面重塑与双模主题</strong><br/>
-      <sub>明暗双模 ChatGPT App 风格、分级图标线宽（<code>1.35–1.65px</code>）与侧栏/新建页重构 · <a href="docs/modules/theme.md">详情</a></sub><br/><br/>
-      <img src="assets/showcase/theme.gif" alt="ChatGPT App 风格主题与整体界面展示" width="100%" />
-    </td>
-    <td width="50%" valign="top">
-      <strong>输入框、模型面板与双环额度</strong><br/>
-      <sub><code>+</code> 附件菜单、思考深度滑块、<code>5h/7d</code> 双环与实时 <code>tok/s</code> · <a href="docs/modules/usage-rings.md">详情</a></sub><br/><br/>
-      <img src="assets/showcase/composer.gif" alt="输入框与模型面板增强展示" width="100%" />
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>工作区启动台、多浮窗与左右互换</strong><br/>
-      <sub>空白页单键启动、标签拖出浮窗、<code>Alt+S</code> 左右互换 · <a href="docs/modules/floating-panels.md">详情</a></sub><br/><br/>
-      <img src="assets/showcase/workspace.gif" alt="工作区与浮窗增强展示" width="100%" />
-    </td>
-    <td width="50%" valign="top">
-      <strong>对话时间线、行内 Diff 与文件栏</strong><br/>
-      <sub>同文件折叠去重、红绿行内 Diff、三段变更文件视图 · <a href="docs/modules/timeline.md">详情</a></sub><br/><br/>
-      <img src="assets/showcase/chat.gif" alt="对话时间线与 Diff 视图展示" width="100%" />
-    </td>
-  </tr>
-</table>
-
-## 核心体验
-
-每一项增强均可按模块自由开关，不修改对话记录、项目代码与 AI 核心逻辑：
-
-| 体验模块 | 带来什么变化 | 详情 |
-| --- | --- | --- |
-| **ChatGPT App 双模主题与布局** | 明暗双模主题自动激活、浅灰侧栏与卡片化主画布、侧栏常驻搜索与独立「新聊天」、顺手的新建对话吸底布局 | [详情](docs/modules/theme.md) |
-| **全局视觉效果优化** | 按渲染尺寸分级的图标线宽（`1.35 / 1.5 / 1.55 / 1.65px`，对齐 Codex 有效笔画）、正文/代码/时间线排版与间距对齐、圆角表单与胶囊工具栏、文件预览/浏览器/终端与状态卡质感统一 | [详情](docs/modules/theme.md) |
-| **右下角后台系统托盘** | 点 `×` 隐藏到托盘不中断长任务，单击立刻唤回，右键随时切换「直接退出」或彻底关闭 | [详情](docs/modules/desktop-tray.md) |
-| **全链路隐私与去遥测** | 关闭匿名上报、停止读取本机 Claude / Codex 账号文件，并在桌面端拦截遥测域名 | [说明](docs/modules/privacy.md) |
-| **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（最高档星空流光）、Standard / Fast / Ultrafast 速度档位与 Ultracode 开关、`5h/7d` 双环额度、机器负载三环与底栏实时 `tok/s` | [详情](docs/modules/usage-rings.md) |
-| **对话时间线与行内 Diff** | 同文件连续读写自动折叠去重，对话内点击直出红绿语法高亮 Diff，文件栏升级为三段变更视图 | [详情](docs/modules/timeline.md) |
-| **工作区启动台与多浮窗** | 侧栏常驻搜索与最近搜索历史、新标签页搜索栏与单键启动、标签拖出变可缩放浮窗、全屏主对话状态胶囊、`Alt+S` 一键左右互换 | [详情](docs/modules/floating-panels.md) |
+**[下载正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** · [安装教程](#安装与使用教程) · [功能与演示](#核心体验) · [常见问题](#常见问题与排查) · [文档导航](#文档导航)
 
 ## 安装与使用教程
 
-### 开始前准备
+从[正式版下载页](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)下载并解压，运行 `node --version` 确认 Node.js 为 `20` 或以上。安装器首次改动前会备份原版。
 
-1. 确认已安装 **Node.js 20 或以上版本**（终端运行 `node --version` 核对）。解压后可直接使用，无需 `npm install`。
-2. 前往 **[最新正式版下载页（Releases Latest）](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** 下载压缩包并解压到本地任意文件夹（历史版本见 [全部 Releases](https://github.com/Barometer-2002/t3code-enhancer/releases)）。
-
-> [!TIP]
-> 首次改动会自动备份原版客户端，随时可一键还原；如果平时存有重要会话，顺手备份一下 `~/.t3` 也是好习惯。
-
-### 选择安装方案
-
-安装时从下面 5 个方案里挑一个即可（不确定就直接回车选默认的 **`full`**）：
-
-| 编号 / 预设 | 名称 | 适合什么情况 |
-| --- | --- | --- |
-| `[1]` `full`（默认） | 完整强化版 | 一步到位：主题、去遥测、输入框/额度、时间线/Diff、工作区浮窗与后台托盘 |
-| `[2]` `chat-lite` | 轻量对话版 | 喜欢官方原本的分栏布局与关闭方式，只要主题、去遥测与对话增强 |
-| `[3]` `clean` | 主题 + 去遥测纯净版 | 不改任何交互逻辑，只要顺眼的外观主题 + 干净的隐私防护 |
-| `[4]` `privacy-only` | 纯去遥测版 | 100% 保持官方原版界面，只关闭遥测上报 |
-| `[5]` `theme-only` | 纯主题版 | 只换 ChatGPT App 风格皮肤，**无需关闭 T3 Code** |
-
-> 交互菜单还支持 `[6]` 自由多选模块，想逐项了解每个模块的变化请看 [模块详情](#文档导航)。
+[Windows](#windows) · [Linux](#linux) · [macOS](#macos) · [选择安装方案](#选择安装方案) · [升级与还原](#日常升级修复与还原)
 
 ### Windows
 
 1. **完全退出 T3 Code**（如果右下角系统托盘里有图标，右键点击「退出」）。
 2. 双击解压目录里的 **`install.cmd`**。
-3. 在弹出的窗口中按菜单选择方案（直接回车即默认完整版），等待几秒看到「全部安装完成」。
-4. 重新打开 T3 Code，效果立刻生效。
+3. 在弹出的窗口中按菜单选择方案（直接回车即默认完整版），看到「全部安装完成」后重新打开 T3 Code。
 
 附带的三个快捷脚本（同样双击即用）：
 - **`status.cmd`** — 查看当前已装模块与状态
@@ -129,8 +56,7 @@ chmod +x install.sh
 
 ### macOS
 
-> [!NOTE]
-> 已在 Apple Silicon（macOS 27 + T3 Code 0.1.12）实测安装、启动、托盘、升级与卸载，Intel Mac 尚未实测。安装会复制出一个独立的 `T3 Code Enhancer.app`，不会触碰你的官方原版；遇到问题欢迎按 [反馈模板](#问题反馈模板) 告知我们。
+安装器在 `~/Applications` 生成独立的 `T3 Code Enhancer.app`。Apple Silicon 上的安装、启动、托盘、升级与卸载曾在 macOS 27 和 T3 Code `0.1.12` 验证。
 
 ```bash
 chmod +x install.sh
@@ -138,8 +64,22 @@ chmod +x install.sh
 open "$HOME/Applications/T3 Code Enhancer.app"
 ```
 
-- 增强版生成在 `~/Applications/T3 Code Enhancer.app`，默认使用独立数据目录，可与官方版并存。
+- 增强版默认使用独立数据目录，可与官方版并存。
 - 如需与官方版共用数据，安装时追加 `--shared-data`。共用设置会切到 ChatGPT App 主题（增强界面的样式都在这个主题里），卸载时恢复原主题。
+
+### 选择安装方案
+
+交互菜单默认选择 `full`。只装主题时可以保持 T3 Code 运行。
+
+| 编号 / 预设 | 名称 | 适合什么情况 |
+| --- | --- | --- |
+| `[1]` `full`（默认） | 完整强化版 | 一步到位：主题、去遥测、输入框/额度、时间线/Diff、工作区浮窗与后台托盘 |
+| `[2]` `chat-lite` | 轻量对话版 | 喜欢官方原本的分栏布局与关闭方式，只要主题、去遥测与对话增强 |
+| `[3]` `clean` | 主题 + 去遥测纯净版 | 不改任何交互逻辑，只要顺眼的外观主题 + 干净的隐私防护 |
+| `[4]` `privacy-only` | 纯去遥测版 | 100% 保持官方原版界面，只关闭遥测上报 |
+| `[5]` `theme-only` | 纯主题版 | 只换 ChatGPT App 风格皮肤，**无需关闭 T3 Code** |
+
+选 `[6]` 可自由组合模块。也可通过[命令行参数](#cli-命令参考)指定。
 
 ### 日常升级、修复与还原
 
@@ -168,6 +108,57 @@ node cli.cjs uninstall    # Windows 可以直接双击 uninstall.cmd
 - 还原后同时清理原版备份：`node cli.cjs uninstall --purge-backup`
 - Linux / macOS 一并删除独立配置目录：`node cli.cjs uninstall --purge-profile`
 
+## 核心体验
+
+可按需开启主题、隐私、输入框、对话和工作区模块。
+
+| 体验模块 | 带来什么变化 | 详情 |
+| --- | --- | --- |
+| **ChatGPT App 双模主题与布局** | 明暗双模主题自动激活、浅灰侧栏与卡片化主画布、侧栏常驻搜索与独立「新聊天」、顺手的新建对话吸底布局 | [详情](docs/modules/theme.md) |
+| **全局视觉效果优化** | 按渲染尺寸分级的图标线宽（`1.35 / 1.5 / 1.55 / 1.65px`，对齐 Codex 有效笔画）、正文/代码/时间线排版与间距对齐、圆角表单与胶囊工具栏、文件预览/浏览器/终端与状态卡质感统一 | [详情](docs/modules/theme.md) |
+| **右下角后台系统托盘** | 点 `×` 隐藏到托盘不中断长任务，单击立刻唤回，右键随时切换「直接退出」或彻底关闭 | [详情](docs/modules/desktop-tray.md) |
+| **全链路隐私与去遥测** | 关闭匿名上报和相关账号识别，拦截桌面端遥测域名 | [说明](docs/modules/privacy.md) |
+| **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（最高档星空流光）、Standard / Fast / Ultrafast 速度档位与 Ultracode 开关、`5h/7d` 双环额度、机器负载三环与底栏实时 `tok/s` | [详情](docs/modules/usage-rings.md) |
+| **对话时间线与行内 Diff** | 同文件连续读写自动折叠去重，对话内点击直出红绿语法高亮 Diff，文件栏升级为三段变更视图 | [详情](docs/modules/timeline.md) |
+| **工作区启动台与多浮窗** | 侧栏常驻搜索与最近搜索历史、新标签页搜索栏与单键启动、标签拖出变可缩放浮窗、全屏主对话状态胶囊、`Alt+S` 一键左右互换 | [详情](docs/modules/floating-panels.md) |
+
+## 实机演示
+
+下列演示录制于 T3 Code `0.1.12`。
+
+![T3 Code 工作区启动台与浮窗演示](assets/showcase/workspace.gif)
+
+[明暗主题](assets/showcase/theme.gif) · [输入框与额度](assets/showcase/composer.gif) · [时间线与 Diff](assets/showcase/chat.gif) · [工作区浮窗](assets/showcase/workspace.gif)
+
+## 快捷键与高频操作
+
+| 操作 | 快捷方式 |
+| --- | --- |
+| 主对话与工作区换边 | `Alt+S`（macOS 为 `Option+S`），或点击右上角 `⇄` |
+| 在当前项目新开对话 | 按住 `Shift` 点击侧栏「新聊天」 |
+| 用键盘添加上下文 | 在 `+` 菜单中用 `↑` / `↓` 移动，`Shift+Enter` 连续附加，`Enter` 附加并关闭。`Esc` 先清空查询，再关闭菜单 |
+| 从新标签页打开面板 | 无输入框聚焦时按 `B` 浏览器、`T` 终端、`F` 文件、`D` Diff、`M` 设备、`S` 侧栏对话、`P` PR、`L` 关联项 |
+| 拆出或归位浮窗 | 将标签向下拖离标签栏，松手后成为浮窗。拖回标签栏可归位 |
+| 从托盘唤回窗口 | Windows/Linux 单击托盘图标。右键可切换点击关闭按钮时的行为 |
+
+## 文档导航
+
+- [架构与补丁映射](docs/ARCHITECTURE.md)
+- [维护与升级](docs/MAINTAINER_WORKFLOW.md)
+- [开发约束](AGENTS.md)
+
+| 模块 | 说明 |
+| --- | --- |
+| 主题与隐私 | [主题](docs/modules/theme.md) · [隐私和遥测](docs/modules/privacy.md) |
+| 对话与文件 | [输入框与统计](docs/modules/usage-rings.md) · [时间线](docs/modules/timeline.md) · [行内 Diff](docs/modules/inline-diff.md) · [文件侧栏](docs/modules/files-explorer.md) |
+| 工作区与桌面 | [侧栏搜索](docs/modules/sidebar-new-chat.md) · [新建对话](docs/modules/new-chat-layout.md) · [浮窗与标签页](docs/modules/floating-panels.md) · [系统托盘](docs/modules/desktop-tray.md) |
+
+## 平台支持
+
+- **Windows（官方桌面版）** — `0.1.15` 的原版双档构建与隔离浏览器已验证，安装前自动保留原版备份。
+- **Linux x86_64（AppImage / `.deb` / 解包版）** — 早期版本实测过，`0.1.15` 仅构建测试；AppImage 默认独立目录运行、互不干扰。
+- **macOS（官方 `.app`）** — `0.1.12` 时在 Apple Silicon 实测过，`0.1.15` 覆盖合并归档构建与事务测试（默认生成独立副本）；Intel Mac 尚待反馈。
+
 ## AI 一键安装与主题定制
 
 使用或二次定制前，先分清本工具的**两个部分**（作用与修改方式不同）：
@@ -186,16 +177,6 @@ node cli.cjs uninstall    # Windows 可以直接双击 uninstall.cmd
 基于 `t3code-enhancer` 的 `themes/chatgpt-app.json` 帮我定制专属 T3 Code 主题（仅改主题样式，不改客户端补丁）：另存为新文件到主题目录（如 `~/.t3/userdata/themes/my-theme.json`，不覆盖原文件，保留 `version: 1` 与三层注释），按以下偏好调整明暗色板与 `--cx-*` 样式变量，并告诉我如何实时切换预览。
 我的偏好：【例如：护眼豆沙绿 / OLED 纯黑+琥珀金 / 更圆润的卡片与柔和阴影】
 ```
-
-## 平台支持
-
-- **Windows（官方桌面版）** — `0.1.15` 的原版双档构建与隔离浏览器已验证，安装前自动保留原版备份。
-- **Linux x86_64（AppImage / `.deb` / 解包版）** — 早期版本实测过，`0.1.15` 仅构建测试；AppImage 默认独立目录运行、互不干扰。
-- **macOS（官方 `.app`）** — `0.1.12` 时在 Apple Silicon 实测过，`0.1.15` 覆盖合并归档构建与事务测试（默认生成独立副本）；Intel Mac 尚待反馈。
-
-## 快捷键与高频操作
-
-
 
 ## CLI 命令参考
 
@@ -339,25 +320,6 @@ macOS 的 `.app` 有严格的代码签名与完整性校验，原地改包会导
 2. **当前状态** — 粘贴 `node cli.cjs status` 的完整输出
 3. **具体现象** — 做了哪一步、报错文案或截图
 
-## 文档导航
-
-- [架构](docs/ARCHITECTURE.md)
-- [维护与升级](docs/MAINTAINER_WORKFLOW.md)
-- [开发约束](AGENTS.md)
-
-| 模块 | 文档 | Pack | 原子补丁 | 外置运行时 |
-| --- | --- | --- | --- | --- |
-| 主题 | [theme.md](docs/modules/theme.md) | `theme` | — | — |
-| 隐私与去遥测 | [privacy.md](docs/modules/privacy.md) | `privacy` | 5 | — |
-| 输入框、模型面板与实时统计 | [usage-rings.md](docs/modules/usage-rings.md) | `composer` | 1 | `usage-rings-ui.mjs` |
-| 对话时间线 | [timeline.md](docs/modules/timeline.md) | `chat` | 2 | `timeline-ui.mjs` |
-| 行内 Diff 与侧栏定位 | [inline-diff.md](docs/modules/inline-diff.md) | `chat` | 3 | `inline-diff-ui.mjs` |
-| 文件侧栏三段视图 | [files-explorer.md](docs/modules/files-explorer.md) | `chat` | 1 | `files-explorer-ui.mjs` |
-| 侧栏搜索与新聊天 | [sidebar-new-chat.md](docs/modules/sidebar-new-chat.md) | `workspace` | 1 | — |
-| 新建对话页布局 | [new-chat-layout.md](docs/modules/new-chat-layout.md) | `workspace` | 1 | — |
-| 工作区浮窗与标签页 | [floating-panels.md](docs/modules/floating-panels.md) | `workspace` | 6 | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
-| 桌面系统托盘 | [desktop-tray.md](docs/modules/desktop-tray.md) | `workspace` | 1 + macOS 独立模式 | — |
-
 ## 说明与许可
 
 本项目是个人维护的独立开源工具（与 T3 Code 官方无关），采用 [MIT 许可](LICENSE)。工具默认保留同版本原版备份并提供回滚保护，日常重要工作前仍建议顺手备份 `~/.t3`；如只想先尝鲜，也可以先选 `theme-only` 或用 `node cli.cjs build` 试构建。
@@ -379,32 +341,5 @@ macOS 的 `.app` 有严格的代码签名与完整性校验，原地改包会导
 ### 更新记录
 
 - **`v0.2.5`** — 恢复回复末尾的整轮文件改动汇总卡。在「已更改的文件」中点击文件名可在正文位置查看 Diff，点击行尾徽标可跳到第一处增删。ChatGPT App 主题的工作耗时文字对齐下一行工具图标。
-- **`v0.2.4`** — 适配 T3 Code `0.1.15`：
-  - 统一弹层卡片样式，供应商可拖动排序，Ultracode 改为独立开关，顶部栏压缩，启动台改版；
-  - 刷新 19 项服务端/前端补丁与 2 项桌面主进程补丁的 `0.1.15` 基线哈希与语义指纹，不再保证旧版本；
-  - 适配 `gt-react` 编译态 i18n Hook、浮动面板属性转发、分包解析与 `issuePresentation` 合并 chunk；
-  - 修复时间线与侧栏注入函数的局部变量遮蔽，避免 `useI18n` 被同名局部变量覆盖；
-  - 修复侧栏「新聊天」图标在 `0.1.14` 结构下误匹配的问题，并保留宿主新增的「最近搜索」历史菜单；
-  - 新增「机器负载」三环卡片：CPU / 内存 / 磁盘与用量、上下文使用同一套环形图语言，压力升高变色、断连隐藏；
-  - 补齐 0.1.14 的 Ultracode 开关、共享额度池（`pool`）与 HTTP `quotaAccounts` 窗口；
-  - 主题字号改为跟随「设置 → 外观」的界面/代码字号滑块，清理小数 px 字号；侧栏草稿行、文件夹子行与折叠工具行空框按 0.1.14 新结构适配。
-- **`v0.2.2`** — 速度档位与安装恢复修复：
-  - **区分 Codex 速度档位（[#10](https://github.com/Barometer-2002/t3code-enhancer/issues/10)）**：模型与推理弹窗显示当前模型支持的 `Standard` / `Fast` / `Ultrafast`，可直接选择；Fast 使用实心单闪电，Ultrafast 使用紫色双闪电，弹窗提示与底栏模型按钮同步区分；只支持两档的模型继续显示两档。
-  - Windows 双档恢复按当前客户端版本筛选备份，发现版本冲突时停止。仅操作主题会保留补丁安装记录。
-  - Linux 和 macOS 会在归档之外保存模块方案，归档损坏后可按原选模块恢复。
-  - `repair --patch-only` 沿用已选模块和排除项。
-- **`v0.2.1`** — 缺陷修复与细节优化：
-  - **修复点击输入框 `+` 菜单报错（[#9](https://github.com/Barometer-2002/t3code-enhancer/issues/9)）**：修正 `usage-rings`（升级至 `V36`）对 `useStore` 的解析逻辑，直接对齐宿主 `ThreadRouteView` 读取 `canAttachEnvSelector` 所用的 `useAtomValue` Hook，避免误绑定 Zustand 两参函数导致 `TypeError: e.getState is not a function`；
-  - **修复高透明度主题下新建页托架透底重影**：调整 `new-chat-layout`（升级至 `V11`）与 `ChatGPT App` 主题中 `.t3e-nc-tray` 为零重叠齐平贴合输入框上沿（`margin: 0 var(--chat-composer-drawer-inset, 22px) 0`），彻底消除在 Ocean / Grove / Ember / Iris / T3 Chat 等玻璃透明输入框顶部透出 14px 托架底边的问题；
-  - **文件预览路径栏左对齐**：调整 `ChatGPT App` 主题中 `[data-file-breadcrumbs]` 外边距为 `margin-inline: 0 auto`，消除路径胶囊左侧大片留白并保持右侧操作按钮靠右；
-  - **新增 AI 一键安装与主题快速定制指南**：在教程中提供开箱即用的 AI 提示词，用户可直接交给 AI 完成环境引导，并基于 `themes/chatgpt-app.json` 快速生成独立可热切换的自定义配色与视觉主题；
-  - **补强门禁与回归测试**：新增提交前门禁/打包/发版脚手架（`preflight` / `release:pack` / `release:publish`）、GitHub Actions 跨平台 CI，以及针对 `+` 菜单展开、权限/模型弹窗、托架零透底与文件预览路径栏左对齐的单测与独立浏览器 E2E 回归校验。
-- **`v0.2.0`** — 正式转正发布（整合 `preview.1` / `preview.2` 与跨主题工作区布局修订）：
-  - **官方 `0.1.13` 全面适配**：全部 19+1 项补丁升级至 `verified` 并保留 `0.1.12` 双版本兼容；跨主题（T3 Chat / Grove / Ocean / Ember / Iris / ChatGPT App）工作区、新建页图标、侧栏搜索与新聊天按钮、右侧标签栏与自适应启动台、Windows WCO 标题栏避让、暗色 Diff 与额度圈主题强调色全链路对齐；
-  - **完整交互与隐私能力**：5 大模块 + 5 档预设、5 层全链路去遥测与三端后台系统托盘、三层主题架构、圆形 `+` 菜单与实时 `tok/s` 统计、同文件折叠与行内 Diff、三段文件侧栏、多浮窗与 `Alt+S` 主侧互换；
-  - **跨端与升级可靠性**：6 块零混淆外置 ESM 运行时、AST 跨版本语义适配引擎与四道门禁、Apple Silicon macOS 真机修复与 Linux 自定义 `T3CODE_HOME` 完善、`.t3code-enhancer-plan.json` 方案持久化（官方覆盖升级后裸跑 `repair` 自动无损恢复）、新增 `npm run test:e2e` 独立浏览器回归测试。
-  - *升级提示*：此前已安装 `v0.1.x`、`v0.2.0-preview.1` 或 `v0.2.0-preview.2` 的用户，退出 T3 Code（含托盘）后运行 `repair.cmd` 或 `node cli.cjs repair` 即可自动升级至 `v0.2.0`。
-- **`v0.2.0-preview.2`（历史预览归档）** — 首次完成 T3 Code `0.1.13` 适配、macOS Apple Silicon 修复与 `.t3code-enhancer-plan.json` 覆盖升级恢复。
-- **`v0.2.0-preview.1`（历史预览归档）** — 上线 5 大模块与 5 档预设、5 层去遥测、三端后台托盘、外置运行时架构与 18 组自动化验证。
-- **`v0.1.1`** — 新增 macOS 基础适配、思考深度最高档动效与窄输入栏布局修复。
-- **`v0.1.0`** — 首个公开版本，支持 T3 Code `0.1.11` 的 Windows 与 Linux AppImage。
+
+[历史更新记录](docs/MAINTAINER_WORKFLOW.md#历史更新记录)。
