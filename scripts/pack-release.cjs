@@ -399,10 +399,9 @@ function verifyPackagedZip(zipPath, versionTag, { runUnitTests = true, source = 
     assert(txt.includes("\r\n") && !/(^|[^\r])\n/.test(txt), `ZIP 内 ${cmd} 必须保持纯 CRLF 行尾`);
   }
 
-  assert(
-    entries.some((e) => e.name === `${rootPrefix}/使用教程.md`),
-    `ZIP 缺少 UTF-8 中文文档 ${rootPrefix}/使用教程.md`
-  );
+  const readme = entries.find((e) => e.name === `${rootPrefix}/README.md`);
+  assert(readme, `ZIP 缺少 ${rootPrefix}/README.md`);
+  assert(/^## 安装与使用教程\s*$/m.test(readme.data.toString("utf8")), "ZIP 内 README.md 缺少安装教程");
   if (source) verifyReleaseFiles(entries, rootPrefix, source);
 
   if (runUnitTests) {

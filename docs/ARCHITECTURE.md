@@ -1,12 +1,35 @@
 # t3code-enhancer 架构蓝图与核心流程设计
 
-> [项目首页](../README.md) · [设计规范](DESIGN_SPEC.md) · [产品规格](PRODUCT_SPEC.md) · [模块文档](modules/) · [升级适配规范](UPGRADE_ADAPTATION.md) · [安装与使用教程](../使用教程.md) · [功能详解](FEATURES.md) · [隐私与安全](PRIVACY_AND_SECURITY.md) · [CLI 速查](CLI_REFERENCE.md) · [故障排查](TROUBLESHOOTING.md) · **架构蓝图** · [开发者约束](../AGENTS.md)
->
-> 本文档面向 **AI Agent** 与 **接手开发者**，将整个仓库压缩为可直接导航、理解与安全修改的架构蓝图。硬性开发红线与真实踩坑清单见根目录 [AGENTS.md](../AGENTS.md)。
->
-> **文档分工**：视觉/交互数值以 [DESIGN_SPEC.md](DESIGN_SPEC.md) 的 Codex 桌面版实测为准；每个模块的设计意图、实现结构与升级锚点见 [docs/modules/](modules/)；新版本适配必须按 [UPGRADE_ADAPTATION.md](UPGRADE_ADAPTATION.md) 执行。
+> [项目首页](../README.md) · [设计规范](modules/theme.md#设计规范) · [维护与升级](MAINTAINER_WORKFLOW.md) · [开发约束](../AGENTS.md)
 
----
+## 产品边界与功能包
+
+`t3code-enhancer` 是 T3 Code 桌面客户端的**本地增强层**，通过三种手段生效：
+
+1. **外观主题**（`themes/chatgpt-app.json`）：纯 JSON 主题 + CSS，只改视觉，不改客户端代码，可热切换。
+2. **本地 ASAR 静态重打包**：把补丁注入 T3 Code 的前端 chunk / Electron 主进程，实现去遥测、托盘、输入框、时间线、工作区浮窗等功能。
+3. **外置零混淆运行时**（`lib/runtime/*.mjs`）：复杂交互源码独立存放，构建时按内容哈希写入 ASAR，便于审计与跨版本维护。
+
+产品由 **5 个功能模块（PACKS）** 组成，共 **21 个通用补丁**，另有 1 个 macOS 独立模式专用补丁。
+
+| Pack | 名称 | 原子补丁 | 外置运行时 |
+| --- | --- | --- | --- |
+| `theme` | ChatGPT 外观主题 | 无（主题 JSON） | — |
+| `privacy` | 隐私与去遥测 | 5 个（服务端核心/Relay/Client/设置 UI/桌面主进程） | — |
+| `composer` | 输出框与额度圈 | `usage-rings` | `usage-rings-ui.mjs` |
+| `chat` | 聊天分级与 Diff | 6 个（时间线 2、Diff 3、文件栏 1） | `timeline-ui.mjs`、`inline-diff-ui.mjs`、`files-explorer-ui.mjs` |
+| `workspace` | 整体界面与小窗交互 | 9 个（侧栏和对话布局 2、浮窗 6、托盘 1） | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
+
+预设和联动禁用规则见 [README](../README.md#cli-命令参考)。各模块行为、锚点和验收记录见[模块索引](../README.md#文档导航)。
+
+### 硬边界
+
+- 本地增强层保持宿主的 Agent 执行引擎、模型通信协议、会话与工作区数据结构及项目源码原样。安装保存同版本原版备份，支持逐字节还原。
+- 不实现 T3 Code 本身没有的 AI 能力、模型路由或会话管理。
+- 不修改 `~/.t3` 下的会话内容、项目文件、凭据文件。
+- 不提供云端同步、账号体系或远程控制。
+- 运行时仅使用 Node.js 内置模块和本地资源。
+- 不自动合并社区 PR、不自动发版、不覆写已发布 tag。
 
 ## 1. 系统分层与依赖拓扑（Repo Map）
 
@@ -235,20 +258,13 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 ## 5. 常见开发任务直达路径（Playbook）
 
 1. **修改已有前端 UI / 交互**（如额度圈、实时速度、时间线、内联 Diff、浮窗）：
-   - 先读对应模块文档 [docs/modules/](modules/)，确认设计意图、关键约束与测试映射；
+   - 先读对应模块文档 [docs/modules/](../README.md#文档导航)，确认设计意图、关键约束与测试映射；
    - 优先只改对应 `lib/runtime/<name>.mjs`（保持零 `import`）；
    - 若需增减宿主注入符号或改动宿主 JSX 挂载点，再改 `lib/patches/<name>.cjs` 并**递增 `MARKER` + 旧标入 `LEGACY_MARKERS`**；
    - 在 `tests/verify.cjs` 对应 Suite 补回归用例 → 跑 `git diff --check && npm run test:unit && npm test`。
-2. **适配 T3 Code 新版本（如 `0.1.14+`）**：
-   - **完整规范见 [UPGRADE_ADAPTATION.md](UPGRADE_ADAPTATION.md)**；以下为速查：
-   - 先对新版 ASAR 试跑 `node cli.cjs build /tmp/check.asar` 或 `npm test -- <new.asar>`，查看哪些模块进入 `auto-adapted` 或触发 fail-closed 报错；
-   - 修复失败锚点（优先改用语义/AST 定位而非写死新混淆名），确认稳定后更新 `lib/version.cjs` 的 `T3_BASELINE_VERSION`、各补丁的 `ORIGINAL_HASH` 与 `linux.cjs` 的 `APPIMAGE_HASH`；
-   - **版本递增规则**：常规客户端小版本跟进（仅更新基线哈希与少量锚点，不改模块结构）递增 `PATCH`（如 `0.2.1`）；若客户端大改版导致多补丁重写或弃用旧架构，再递增 `MINOR`（如 `0.3.0`）；
-   - 跑通 `npm run test:full`。
+2. **适配 T3 Code 新版本**：按[维护与升级](MAINTAINER_WORKFLOW.md#上游升级适配)探测、修复锚点和刷新基线，完成对应门禁。
 3. **新增原子补丁或外置运行时**：
    - 在 `lib/patches/` 实现补丁（必须提供 `targetSpec`、`marker`、`legacyMarkers`、`originalHash`，注入代码经 `ctx.recordInjectedCode()` 登记）；
    - 同步登记到 `lib/engine.cjs`（`ALL_PATCHES`，若带外置运行时再登记 `PATCH_RUNTIME_NAMES`）与 `lib/packs.cjs`（`PACKS` 及需要联动禁用时的 `PATCH_GROUPS`）；
    - 在 `tests/verify.cjs` 补齐行为验证并更新 `ALL_PATCHES.length` 断言。
-4. **打包预发布/正式版 ZIP**：
-   - 确认 `package.json` 版本号符合 `lib/version.cjs` 规范（已公开的 tag / ZIP 严禁原地覆写，改动一律递增版本号；正式版入口保持 `/releases/latest`），同步更新 `README.md`、`使用教程.md` 与 `dist/release-v<ver>.md`；
-   - 跑通 `npm run test:unit` + `npm test` + `npm run test:e2e` + `npm run test:full`，打包 ZIP（注意保持 `install.sh` 的 POSIX `0755` 权限与 LF、`*.cmd` 的 CRLF）并记录 ZIP 的文件数、字节数与 SHA-256。
+4. **打包 ZIP**：按[维护与升级](MAINTAINER_WORKFLOW.md#验收与打包)核对版本、完整门禁、脚本权限和解压校验。

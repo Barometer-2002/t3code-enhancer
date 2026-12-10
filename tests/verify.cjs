@@ -661,12 +661,11 @@ function verifyCrossPlatformCliUnit() {
     assert.equal(out, expectedBanner, `${entry} ${flag} output must match formatVersionBanner()`);
   }
   const readmeText = fs.readFileSync(path.join(rootDir, "README.md"), "utf8");
-  const tutorialText = fs.readFileSync(path.join(rootDir, "使用教程.md"), "utf8");
   assert(readmeText.includes("## 版本号规范") && readmeText.includes(ENHANCER_TAG), "README.md must stay synced with ENHANCER_TAG");
-  assert(tutorialText.includes("版本号规范") && tutorialText.includes(ENHANCER_TAG), "使用教程.md must stay synced with ENHANCER_TAG");
+  assert.match(readmeText, /^## 安装与使用教程\s*$/m, "README.md must include installation instructions");
   if (!readPackageVersion().isPrerelease) {
-    assert(readmeText.includes("/releases/latest") && tutorialText.includes("/releases/latest"), "Stable release docs must link entry downloads to /releases/latest");
-    assert(!/releases\/tag\/v\d+\.\d+\.\d+-(?:alpha|beta|preview|rc)\.\d+/.test(readmeText) && !/releases\/tag\/v\d+\.\d+\.\d+-(?:alpha|beta|preview|rc)\.\d+/.test(tutorialText), "Stable release entry docs must not link primary downloads to prerelease tags");
+    assert(readmeText.includes("/releases/latest"), "Stable release docs must link entry downloads to /releases/latest");
+    assert(!/releases\/tag\/v\d+\.\d+\.\d+-(?:alpha|beta|preview|rc)\.\d+/.test(readmeText), "Stable release entry docs must not link primary downloads to prerelease tags");
   }
   const themeObj = JSON.parse(fs.readFileSync(SOURCE_THEME_PATH, "utf8"));
   assert.equal(themeObj.version, 1, "Theme JSON schema version must remain upstream integer 1");
@@ -700,7 +699,7 @@ function verifyCrossPlatformCliUnit() {
   const sampleZip = packReleaseMod.createZipBuffer([
     { name: "pkg/", data: null, mode: 0o040755 },
     { name: "pkg/install.sh", data: Buffer.from("#!/usr/bin/env sh\necho ok\n", "utf8"), mode: 0o100755 },
-    { name: "pkg/使用教程.md", data: Buffer.from("# 中文标题\n".repeat(40), "utf8"), mode: 0o100644 },
+    { name: "pkg/中文文件.md", data: Buffer.from("# 中文标题\n".repeat(40), "utf8"), mode: 0o100644 },
     { name: "pkg/empty.txt", data: Buffer.alloc(0), mode: 0o100644 },
   ]);
   const parsedEntries = packReleaseMod.readZipEntries(sampleZip);
@@ -709,7 +708,7 @@ function verifyCrossPlatformCliUnit() {
   assert.equal(zInstall.madeByHost, 3);
   assert.equal(zInstall.unixMode, 0o755);
   assert.equal(zInstall.data.toString("utf8"), "#!/usr/bin/env sh\necho ok\n");
-  const zZh = parsedEntries.find((e) => e.name === "pkg/使用教程.md");
+  const zZh = parsedEntries.find((e) => e.name === "pkg/中文文件.md");
   assert(Boolean(zZh && (zZh.flags & 0x0800) && zZh.method === 8));
   assert.equal(zZh.data.toString("utf8"), "# 中文标题\n".repeat(40));
 
@@ -5138,7 +5137,7 @@ function verifyReleaseZipCommit() {
   try {
     git("init", "-q", "-b", "main");
     edit(".gitignore", "dist/\n");
-    for (const file of [".gitattributes", "install.sh", "install.cmd", "repair.cmd", "status.cmd", "uninstall.cmd", "使用教程.md"]) {
+    for (const file of [".gitattributes", "install.sh", "install.cmd", "repair.cmd", "status.cmd", "uninstall.cmd", "README.md", "docs/ARCHITECTURE.md", "docs/MAINTAINER_WORKFLOW.md"]) {
       fs.copyFileSync(path.join(__dirname, "..", file), path.join(tempRepo, file));
     }
     edit("LICENSE", "License text\n");

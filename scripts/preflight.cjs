@@ -304,12 +304,8 @@ function checkDocsAlignment(repoRoot) {
     errors.push(`README.md 未包含当前基线版本 ${T3_BASELINE_VERSION}`);
   }
 
-  const guide = fs.readFileSync(path.join(repoRoot, "使用教程.md"), "utf8");
-  if (!guide.includes(ENHANCER_TAG)) {
-    errors.push(`使用教程.md 未包含当前版本号 ${ENHANCER_TAG}`);
-  }
-  if (!guide.includes(T3_BASELINE_VERSION)) {
-    errors.push(`使用教程.md 未包含当前基线版本 ${T3_BASELINE_VERSION}`);
+  if (!/^## 安装与使用教程\s*$/m.test(readme)) {
+    errors.push("README.md 缺少安装与使用教程");
   }
 
   const agents = fs.readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8");
@@ -336,6 +332,19 @@ function checkDocsAlignment(repoRoot) {
   }
   for (const marker of actualMarkers) {
     if (!documentedMarkers.has(marker)) errors.push(`补丁 Marker ${marker} 未登记到 docs/ARCHITECTURE.md 映射表`);
+  }
+
+  for (const file of walkRepoFiles(repoRoot).filter((file) => file.endsWith(".md"))) {
+    const source = fs.readFileSync(path.join(repoRoot, file), "utf8");
+    const prose = source.replace(/^ *```[^\n]*\n[\s\S]*?^ *```[ \t]*$/gm, "");
+    const links = prose.matchAll(/\]\(([^\s)]+)\)|\b(?:href|src)="([^"]+)"/g);
+    for (const link of links) {
+      const target = link[1] ?? link[2];
+      const [relativePath] = target.split("#", 1);
+      if (!relativePath || /^(?:[a-z][a-z+.-]*:|\/\/)/i.test(relativePath)) continue;
+      const resolved = path.resolve(repoRoot, path.dirname(file), relativePath);
+      if (!fs.existsSync(resolved)) errors.push(`${file} 链接目标不存在：${target}`);
+    }
   }
 
   return {
