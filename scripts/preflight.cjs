@@ -298,7 +298,7 @@ function checkDocsAlignment(repoRoot) {
 
   const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
   if (!readme.includes(ENHANCER_TAG) && !readme.includes(shieldsTag)) {
-    errors.push(`README.md 未包含当前版本号 ${ENHANCER_TAG}（请同步更新徽章或下载文案）`);
+    errors.push(`README.md 未包含当前版本号 ${ENHANCER_TAG}（请同步更新首页版本）`);
   }
   if (!readme.includes(T3_BASELINE_VERSION)) {
     errors.push(`README.md 未包含当前基线版本 ${T3_BASELINE_VERSION}`);

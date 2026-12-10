@@ -27,6 +27,42 @@ GitHub Actions 在三端执行静态门禁、单测与验包。本机使用原�
 
 ---
 
+## 高级命令行选项
+
+日常命令和交互菜单见 [README](../README.md#cli-命令参考)。`install`、`status`、`repair`、`uninstall` 和 `build` 可加 `--` 调用，`restore` 是 `uninstall` 的别名。无参默认执行 `status`，`-v` 显示版本，`-h` 显示帮助。
+
+| 选项 | 适用命令 | 作用 |
+| --- | --- | --- |
+| `--preset <id>` | `install` / `repair` / `build` | 组合见[安装方案](../README.md#选择安装方案)，与 `--packs` 互斥 |
+| `--packs <a,b,c>` | `install` / `repair` / `build` | 从 `theme`、`privacy`、`composer`、`chat` 和 `workspace` 中选择，与 `--preset`、`--theme-only` 互斥 |
+| `--official` | `install` / `repair` | 仅装 Layer 1 官方稳定主题层，适合搭配 `theme-only` 或 `clean`。安装交互补丁时可能缺少配套样式 |
+| `--theme-only` | `install` / `repair` / `uninstall` | 仅操作主题 |
+| `--patch-only` | `install` / `repair` | 仅操作代码补丁。`repair` 沿用原模块和排除项，可用 `--preset` 或 `--packs` 改选 |
+| `--no-<patch-id>` | `install` / `repair` / `build` | 排除指定补丁。例如 `install --preset full --no-desktop-tray` |
+| `--asar <path>` | Windows / Linux 解包版 | 指定 `server.asar` 或 `app.asar`。也可以设置 `T3CODE_ASAR` |
+| `--appimage <path>` | Linux | 指定官方 AppImage 路径 |
+| `--app <path>` | macOS | 指定官方 `.app` 路径，默认 `/Applications/T3 Code (Beta).app` |
+| `--shared-data` | Linux / macOS | 共用 `~/.t3`。安装时启用 ChatGPT App 主题，卸载时恢复原主题。共用时请关闭另一版客户端 |
+| `--keep-theme` | `uninstall` | 撤回代码补丁并保留主题 |
+| `--purge-backup` | `uninstall` | 还原原版并删除 `.before-t3code-enhancer` 备份 |
+| `--purge-profile` | Linux / macOS `uninstall` | 同时删除增强版的独立配置目录 |
+
+使用 `--no-<patch-id>` 排除以下任意组员时，安装器会排除整组。`usage-rings`、`files-changes-explorer`、`sidebar-new-chat`、`new-chat-layout` 和 `desktop-tray` 可以单独排除。
+
+- 隐私组包含 `no-telemetry`、`no-telemetry-relay`、`no-telemetry-client`、`no-telemetry-ui` 和 `no-telemetry-desktop`。
+- 时间线组包含 `timeline-collapse` 和 `timeline-collapse-summary`。
+- Diff 组包含 `inline-file-diff`、`inline-file-diff-side-reveal` 和 `inline-file-diff-quiet-review-toast`。
+- 浮窗组包含 `workspace-floating-panels`、`workspace-floating-tab-bar`、`workspace-floating-preview-toolbar`、`workspace-floating-preview-responsive`、`workspace-floating-mini-player` 和 `workspace-floating-preview-surface`。
+
+### 安装与修复排查
+
+- **ASAR 维护命令持锁。** 确认没有安装或修复进程正在运行，再删除报错中列出的空锁目录（如 `.t3code-enhancer-asar.lock`），然后运行 `repair`。
+- **Windows 跳过桌面端补丁。** `--asar` 只操作指定归档。省略 `--asar`，让安装器自动配对处理 `server.asar` 和 `app.asar`。
+- **Windows 原版备份版本不一致。** 单档损坏时，安装器以可读归档的版本选择备份。两个归档版本不同或无法确定时，先用同版本官方安装包恢复客户端。
+- **Linux AppImage 端口被占用。** 独立配置默认用 `3774`。可运行 `T3CODE_PORT=3775 "${XDG_DATA_HOME:-$HOME/.local/share}/t3code-enhancer/launch.sh"` 切换。
+- **macOS 需要指定原版路径。** 用 `--app` 创建增强副本并重签名。原地改包会破坏官方 `.app` 的签名和完整性校验。
+- **旧版 AppImage 或 macOS 增强副本无法读取安装方案。** 正常情况下配置目录会保存方案。方案丢失时，可用 `repair --preset <id>` 或 `repair --packs <a,b,c>` 指定。
+
 ## 二、五段式标准流水线（SOP）
 
 ### 阶段 1：社区 PR / Issue 与上游自动巡检（T3 Code 定时任务）
@@ -290,7 +326,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 
 适配完成后必须同步：
 
-- `README.md` 徽章、版本、基线和更新记录；
+- `README.md` 首页版本、适配基线和更新记录；
 - `AGENTS.md` 基线版本、测试套件说明；
 - `docs/ARCHITECTURE.md` 映射表（Marker、目标文件、运行时）；
 - 对应 `docs/modules/*.md` 的升级锚点；
@@ -448,6 +484,21 @@ node scripts/pack-release.cjs --write-notes --json
 代码和 QA 的条目依据评审线程的执行记录。第一轮评级仅发布评审已出具。Windows 原生窗口视觉和 Linux/macOS 原生窗口、签名及桌面集成仍属实机验证范围。
 
 修订后已用本机 0.1.15 原版归档确认唯一导出可解析、零匹配和双匹配均报错。正常文件名和改名两种输入均通过补丁应用、注入作用域检查、ESM 语法及导出核对。最终提交的完整门禁日志和新版 ZIP 应与该提交的 SHA 一起记录。
+
+## 版本号与适配范围
+
+增强包采用 SemVer 2.0.0。版本来自 [package.json](../package.json)，由 [lib/version.cjs](../lib/version.cjs) 校验。T3 Code 适配基线单独记录，历史基线的兼容情况见对应发行说明。
+
+- `PATCH` 用于缺陷修复、样式与文档更新，以及常规 T3 Code 小版本适配。
+- `MINOR` 用于新增、重构功能模块或较大架构改动。
+- `MAJOR` 用于底层机制或 CLI、配置格式的不兼容变更。
+- `alpha`、`beta`、`preview`、`rc` 后缀用于公开预览。验证结束后转为正式版。已公开的标签与发行包保持原样。
+
+### 平台验证范围
+
+- Windows 官方桌面版的 `0.1.15` 原版双档构建与隔离浏览器已验证。
+- Linux x86_64 支持 AppImage、`.deb` 和解包版。`0.1.15` 已通过合并归档构建与事务测试，桌面实机测试来自早期版本。
+- macOS 在 Apple Silicon 上验证过 macOS 27 与 T3 Code `0.1.12` 的安装、启动、托盘、升级与卸载。`0.1.15` 已通过合并归档构建与事务测试，Intel Mac 待实测。
 
 ## 历史更新记录
 

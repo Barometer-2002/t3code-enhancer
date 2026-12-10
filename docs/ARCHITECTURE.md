@@ -20,7 +20,7 @@
 | `chat` | 聊天分级与 Diff | 6 个（时间线 2、Diff 3、文件栏 1） | `timeline-ui.mjs`、`inline-diff-ui.mjs`、`files-explorer-ui.mjs` |
 | `workspace` | 整体界面与小窗交互 | 9 个（侧栏和对话布局 2、浮窗 6、托盘 1） | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
 
-预设和联动禁用规则见 [README](../README.md#cli-命令参考)。各模块行为、锚点和验收记录见[模块索引](../README.md#文档导航)。
+预设见[安装方案](../README.md#选择安装方案)，联动禁用规则见[高级命令行选项](MAINTAINER_WORKFLOW.md#高级命令行选项)。各模块行为、锚点和验收记录见[模块索引](../README.md#文档导航)。
 
 ### 硬边界
 
