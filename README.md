@@ -1,56 +1,68 @@
-# t3code-enhancer
+<p align="center">
+  <img src="assets/icon.svg" width="64" height="64" alt="">
+</p>
 
-为 T3 Code 安装 ChatGPT App 风格主题，按需增强对话时间线、文件 Diff、浮窗和系统托盘，也可单独关闭遥测。
+<h1 align="center">t3code-enhancer</h1>
 
-**增强包 `v0.2.5`** · 适配 [T3 Code `0.1.15`](https://github.com/pingdotgg/t3code/releases/tag/v0.1.15) · 需要 Node.js 20 或以上
+<p align="center">给 T3 Code 加上 ChatGPT App 风格、对话内 Diff 和浮窗工作区。</p>
 
-[下载正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest) · [安装教程](#安装与使用教程) · [实机演示](#实机演示) · [常见问题](#常见问题与排查) · [文档导航](#文档导航)
+<p align="center">
+  <a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><strong>下载正式版</strong></a> ·
+  <a href="#安装与使用教程">安装教程</a> ·
+  <a href="#文档导航">模块文档</a>
+</p>
+
+<p align="center">
+  源码 <code>v0.2.5</code> · 适配 <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.15">T3 Code 0.1.15</a> · Node.js 20+
+</p>
+
+![ChatGPT App 浅色主题下展开的行内 Diff 与回复末尾的整轮改动卡](assets/showcase/review.png)
+
+*T3 Code `0.1.15` 隔离实例。上方是一次文件编辑的行内 Diff，下方是整轮改动汇总。*
+
+## 核心体验
+
+**在对话里审改动。** 同一个文件的连续编辑会收在一起。展开回复末尾的改动卡，可以逐个打开本轮 Diff。在「已更改的文件」中点行尾徽标，可直接定位第一处增删，文件树保持可见。 [时间线](docs/modules/timeline.md) · [文件侧栏](docs/modules/files-explorer.md)
+
+**边聊边用终端和浏览器。** 将工作区标签向下拖成浮窗，拖回标签栏即可归位。按 `Alt+S` 可交换对话和工作区的位置。 [浮窗与标签页](docs/modules/floating-panels.md)
+
+**从输入框加附件、换模型、看额度。** 点 `+` 搜索并附加文件或其他上下文，在底栏调整模型和思考深度。`5h/7d` 剩余额度与实时 `tok/s` 同时可见。 [输入框与统计](docs/modules/usage-rings.md)
+
+**按自己的习惯装。** 可以只换明暗主题、只关遥测，也可以让 T3 Code 关窗后留在托盘继续跑任务。 [主题](docs/modules/theme.md) · [隐私](docs/modules/privacy.md) · [系统托盘](docs/modules/desktop-tray.md)
+
+### 实机演示
+
+以下动图录自 T3 Code `0.1.12`。
+
+[明暗主题](assets/showcase/theme.gif) · [输入框与额度](assets/showcase/composer.gif) · [对话与 Diff](assets/showcase/chat.gif) · [启动台与浮窗](assets/showcase/workspace.gif)
 
 ## 安装与使用教程
 
-运行 `node --version` 确认 Node.js 为 20 或以上。下载与你的 T3 Code 版本匹配的[发行 ZIP](https://github.com/Barometer-2002/t3code-enhancer/releases)，解压后即可运行安装器。安装器首次修改归档前会备份原版。
+先运行 `node --version`，确认有 Node.js 20 或以上。到[发行页](https://github.com/Barometer-2002/t3code-enhancer/releases)选与你的 T3 Code 版本匹配的 ZIP，解压后直接运行安装器。功能补丁在本机应用，安装器会备份原版。
 
 [Windows](#windows) · [Linux](#linux) · [macOS](#macos) · [选择安装方案](#选择安装方案) · [升级与还原](#日常升级修复与还原)
 
 ### Windows
 
-1. **完全退出 T3 Code**（如果右下角系统托盘里有图标，右键点击「退出」）。
-2. 双击解压目录里的 **`install.cmd`**。
-3. 在弹出的窗口中按菜单选择方案（直接回车即默认完整版），看到「全部安装完成」后重新打开 T3 Code。
-
-同目录的 `status.cmd` 查看安装状态，`repair.cmd` 沿用上次方案修复，`uninstall.cmd` 恢复原版。
+1. 退出 T3 Code。右下角仍有托盘图标时，右键选择「退出 T3 Code」。
+2. 双击 `install.cmd`。直接回车安装完整版，或按菜单选择方案。
+3. 安装完成后重新打开 T3 Code。
 
 ### Linux
 
-#### 官方 AppImage
-
-1. 下载官方 [T3 Code `0.1.15` AppImage](https://github.com/pingdotgg/t3code/releases/tag/v0.1.15)。
-2. 在增强包解压目录运行，将 AppImage 路径替换为你下载的文件。
-   ```bash
-   chmod +x install.sh
-   ./install.sh install --appimage ~/Downloads/T3-Code-0.1.15-x86_64.AppImage
-   ```
-3. 用生成的脚本启动增强版。
-   ```bash
-   "${XDG_DATA_HOME:-$HOME/.local/share}/t3code-enhancer/launch.sh"
-   ```
-
-AppImage 增强版默认使用独立配置目录。安装时加 `--shared-data` 可共用 `~/.t3`，共用时请关闭另一版客户端。升级时运行 `./install.sh repair`，切换方案可用 `node linux.cjs install --preset <方案名>`。
-
-#### `.deb` 或解压版
-
-先退出 T3 Code，再在增强包解压目录运行。
+**AppImage（x86_64）**。先下载官方 [T3 Code AppImage](https://github.com/pingdotgg/t3code/releases/tag/v0.1.15)，将下面的路径换成实际下载的文件。最后一行启动增强版。
 
 ```bash
 chmod +x install.sh
-./install.sh
+./install.sh install --appimage ~/Downloads/T3-Code-0.1.15-x86_64.AppImage
+"${XDG_DATA_HOME:-$HOME/.local/share}/t3code-enhancer/launch.sh"
 ```
 
-若安装在自定义目录未能自动探测，可用 `--asar` 指定路径，详见 [CLI 参考](#cli-命令参考)。
+**`.deb` 或解压版**。退出 T3 Code，在增强包目录运行 `chmod +x install.sh` 和 `./install.sh`。自定义安装路径可用 [`--asar`](docs/MAINTAINER_WORKFLOW.md#高级命令行选项)。
 
 ### macOS
 
-在增强包解压目录运行，必要时替换官方 `.app` 的路径。
+在增强包目录运行。安装器会在 `~/Applications` 创建独立的 `T3 Code Enhancer.app`。
 
 ```bash
 chmod +x install.sh
@@ -58,46 +70,26 @@ chmod +x install.sh
 open "$HOME/Applications/T3 Code Enhancer.app"
 ```
 
-安装器在 `~/Applications` 创建独立的增强版，默认使用独立数据目录。安装时加 `--shared-data` 可共用官方数据，安装时切到 ChatGPT App 主题，卸载时恢复原主题。共用数据时请关闭另一版客户端。
+Linux AppImage 和 macOS 增强副本默认使用独立数据目录。如果想接着使用官方版的会话，安装时加 `--shared-data`，两版交替运行。安装会为共用设置启用 ChatGPT App 主题，卸载时恢复原主题。
 
 ### 选择安装方案
 
-交互菜单按回车选择 `full`。
-
-| 菜单 | 安装内容 |
+| 菜单 | 适合什么需求 |
 | --- | --- |
-| `1` `full` | 主题、去遥测、输入框与额度、时间线与 Diff、工作区与托盘 |
-| `2` `chat-lite` | 主题、去遥测、输入框与额度、时间线与 Diff |
-| `3` `clean` | 主题和去遥测 |
+| `1` `full` | 全部增强，包括工作区浮窗和后台托盘。交互菜单按回车即选此项 |
+| `2` `chat-lite` | 需要主题、去遥测、输入框和对话增强，保留原有工作区和窗口关闭方式 |
+| `3` `clean` | 只装主题和去遥测 |
 | `4` `privacy-only` | 只关闭遥测 |
-| `5` `theme-only` | 只换主题。已有客户端可以保持打开 |
+| `5` `theme-only` | 只换主题，可在客户端打开时安装 |
 | `6` 自定义 | 自由选择模块 |
+
+命令行可用 `--preset` 指定方案，例如 `node cli.cjs install --preset clean`。AppImage 和 macOS 安装命令同样接受该选项。
 
 ### 日常升级、修复与还原
 
-| 场景 | 操作 |
-| --- | --- |
-| 更新增强包 | 解压新版，退出 T3 Code，再运行 `repair`。安装器会沿用上次方案 |
-| T3 Code 更新后 | 先运行 `status` 看兼容状态，再退出客户端并运行 `repair` |
-| 恢复原版 | 退出客户端并运行 `uninstall`。要保留主题时加 `--keep-theme` |
-
-Windows 可以双击相应的 `.cmd`。Linux 和 macOS 可以运行 `./install.sh status`、`./install.sh repair` 或 `./install.sh uninstall`。程序按客户端版本匹配备份。
-
-## 核心体验
-
-- 使用 ChatGPT App 明暗双模主题，统一对话、文件预览和工作区的排版。 [主题](docs/modules/theme.md)
-- 通过 `+` 菜单添加上下文，在输入框查看权限、思考深度、`5h/7d` 额度和实时 `tok/s`。 [输入框与统计](docs/modules/usage-rings.md)
-- 折叠连续文件操作，查看整轮变更和行内 Diff。 [对话时间线](docs/modules/timeline.md) · [行内 Diff](docs/modules/inline-diff.md)
-- 将工作区标签拖成浮窗，或从新标签页用键盘打开常用面板。 [浮窗与标签页](docs/modules/floating-panels.md)
-- 按需开启后台托盘和遥测关闭。 [系统托盘](docs/modules/desktop-tray.md) · [隐私和遥测](docs/modules/privacy.md)
-
-## 实机演示
-
-下列演示录制于 T3 Code `0.1.12`。
-
-![T3 Code 工作区启动台与浮窗演示](assets/showcase/workspace.gif)
-
-[明暗主题](assets/showcase/theme.gif) · [输入框与额度](assets/showcase/composer.gif) · [时间线与 Diff](assets/showcase/chat.gif)
+- **增强包更新了。** 解压新版，退出客户端，双击 `repair.cmd` 或运行 `./install.sh repair`，会沿用上次安装方案。
+- **T3 Code 更新了。** 先用 `status.cmd` 或 `./install.sh status` 查看兼容状态，再退出客户端并修复。
+- **想恢复官方版。** 退出客户端后，双击 `uninstall.cmd` 或运行 `./install.sh uninstall`。要保留主题时加 `--keep-theme`。
 
 ## 快捷键与高频操作
 
@@ -123,11 +115,7 @@ Windows 可以双击相应的 `.cmd`。Linux 和 macOS 可以运行 `./install.s
 | 命令 | 用途 |
 | --- | --- |
 | `node cli.cjs status` | 查看客户端版本、备份状态和已安装模块 |
-| `node cli.cjs install --interactive` | 交互式安装 |
-| `node cli.cjs install --preset privacy-only` | 只关闭遥测 |
 | `node cli.cjs install --packs theme,composer,chat` | 自选主题、输入框和对话模块 |
-| `node cli.cjs repair` | 沿用上次方案修复 |
-| `node cli.cjs uninstall` | 恢复原版 |
 | `node cli.cjs build ./t3-check.asar` | 在副本上试构建 |
 | `node cli.cjs --version` 或 `node cli.cjs --help` | 查看版本或帮助 |
 
@@ -160,7 +148,7 @@ Windows 可以双击相应的 `.cmd`。Linux 和 macOS 可以运行 `./install.s
 
 ## 版本号规范与客户端适配规则
 
-增强包版本与 T3 Code 版本独立。`node cli.cjs --version` 可查看本地增强包版本和适配基线。T3 Code `0.1.13` 可用增强包 [`v0.2.2`](https://github.com/Barometer-2002/t3code-enhancer/releases/tag/v0.2.2)。
+`node cli.cjs --version` 会分别显示增强包版本和适配的 T3 Code 版本。T3 Code `0.1.13` 可用增强包 [`v0.2.2`](https://github.com/Barometer-2002/t3code-enhancer/releases/tag/v0.2.2)。
 
 ### 更新记录
 
