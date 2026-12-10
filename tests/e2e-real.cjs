@@ -286,12 +286,12 @@ async function checkWorkspace(evaluate, page) {
     const dismiss = '[aria-label="Dismiss Codex provider warning"]';
     if ((await rect(dismiss))?.width) await click(dismiss);
   }
-  async function capture(name, { dismissBanner = true } = {}) {
+  async function capture(name, { dismissBanner = true, clip } = {}) {
     if (!process.env.T3E_SCREENSHOTS) return;
     if (dismissBanner) await dismissProviderWarning();
     await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 300 });
     fs.mkdirSync(process.env.T3E_SCREENSHOTS, { recursive: true });
-    const { data } = await page("Page.captureScreenshot", { format: "png" });
+    const { data } = await page("Page.captureScreenshot", { format: "png", clip });
     fs.writeFileSync(path.join(process.env.T3E_SCREENSHOTS, name + ".png"), Buffer.from(data, "base64"));
   }
   async function matrix(layout) {
@@ -516,22 +516,22 @@ async function checkWorkspace(evaluate, page) {
   await click('[contenteditable="true"]');
   await page("Input.insertText", { text: "Run the fixture file-edit turn." });
   await key("Enter", "Enter", 13);
+  const workingSelector = '[data-timeline-row-kind="working"] .tabular-nums > span';
   let workingLabel;
   await until("working duration visible", async () => {
-    workingLabel = await rect('[data-timeline-row-kind="working"] .tabular-nums > span');
+    workingLabel = await rect(workingSelector);
     return workingLabel?.width > 0;
   });
+  if (process.env.T3E_SCREENSHOTS) {
+    await capture("timeline-working-duration", { dismissBanner: false, clip: {
+      x: Math.max(0, Math.floor(workingLabel.left) - 8),
+      y: Math.max(0, Math.floor(workingLabel.top) - 6),
+      width: 600, height: 36, scale: 1,
+    } });
+  }
   await until("completed fixture turn", () => evaluate("document.body.textContent.includes('Fixture edit completed.')"));
   const turnToggle = '[data-timeline-row-kind="turn-fold"] button[aria-expanded]';
   await until("finished turn toggle", () => exists(turnToggle));
-  const workedLabel = await rect(turnToggle + ' > span');
-  const replyText = await rect('[data-message-role="assistant"] p');
-  assert(workedLabel?.width && replyText?.width, "Missing completed duration label or reply paragraph");
-  const workingOffset = workingLabel.left - replyText.left;
-  const workedOffset = workedLabel.left - replyText.left;
-  assert(Math.abs(workingOffset) <= 0.5 && Math.abs(workedOffset) <= 0.5,
-    `Duration label offsets from reply text: working ${workingOffset}px, completed ${workedOffset}px`);
-  console.log(`Duration labels align with reply text (working: ${workingOffset}px, completed: ${workedOffset}px)`);
   const turnCard = '.t3e-turn-changes';
   await until("finished turn changes card", () => exists(turnCard + ' button[aria-expanded="false"]'));
   assert.equal(await evaluate(`document.querySelectorAll('${turnCard}').length`), 1);
@@ -552,6 +552,23 @@ async function checkWorkspace(evaluate, page) {
   await until("turn diff closed", async () => !await exists('[data-right-panel-tabbar]'));
   console.log("Turn changes card shows net line totals, expands, and opens the file in Latest turn Diff");
   if (await exists(turnToggle + '[aria-expanded="false"]')) await click(turnToggle, { scroll: true });
+  const workIcon = ':is([data-timeline-row-kind="work-toggle"], [data-timeline-row-kind="work"]) svg:not(.lucide-chevron-right)';
+  await until("first work row icon visible", () => exists(workIcon));
+  const workedLabel = await rect(turnToggle + ' > span');
+  const icon = await rect(workIcon);
+  assert(workedLabel?.width && icon?.width, "Missing completed duration label or work icon");
+  const workingOffset = workingLabel.left - icon.left;
+  const workedOffset = workedLabel.left - icon.left;
+  assert(Math.abs(workingOffset) <= 0.5 && Math.abs(workedOffset) <= 0.5,
+    `Duration label offsets from the first work icon: working ${workingOffset}px, completed ${workedOffset}px`);
+  console.log(`Duration labels align with the first work icon (working: ${workingOffset}px, completed: ${workedOffset}px)`);
+  if (process.env.T3E_SCREENSHOTS) {
+    await capture("timeline-worked-duration", { dismissBanner: false, clip: {
+      x: Math.max(0, Math.floor(icon.left) - 8),
+      y: Math.max(0, Math.floor(workedLabel.top) - 6),
+      width: 600, height: 64, scale: 1,
+    } });
+  }
   const editGroup = '[data-t3e-same-file-group="edit"]';
   const toggle = '[data-timeline-row-kind="work-toggle"] button[aria-expanded="false"]';
   await until("work group visible", async () => await exists(toggle) || await exists(editGroup));
