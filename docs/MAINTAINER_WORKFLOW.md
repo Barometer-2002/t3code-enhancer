@@ -4,7 +4,7 @@
 
 [流水线](#二五段式标准流水线sop) · [上游升级适配](#上游升级适配) · [验收记录索引](#验收记录索引) · [v0.2.5 发布候选](#v025-本地发布候选)
 
-GitHub Actions 在三端执行静态门禁、单测与验包。本机使用原版 T3 Code 归档运行全量构建、跨版本变异、事务回滚和独立浏览器测试。[CI 工作流](../.github/workflows/ci.yml)。
+GitHub Actions 在三端执行静态门禁、单测与验包。本机使用原版 T3 Code 归档运行全量构建、跨版本变异、事务回滚和独立浏览器测试。[CI 工作流](https://github.com/Barometer-2002/t3code-enhancer/blob/main/.github/workflows/ci.yml)。
 
 ## 一、常用命令速查
 

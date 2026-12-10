@@ -5137,7 +5137,7 @@ function verifyReleaseZipCommit() {
   try {
     git("init", "-q", "-b", "main");
     edit(".gitignore", "dist/\n");
-    for (const file of [".gitattributes", "install.sh", "install.cmd", "repair.cmd", "status.cmd", "uninstall.cmd", "README.md", "docs/ARCHITECTURE.md", "docs/MAINTAINER_WORKFLOW.md"]) {
+    for (const file of [".gitattributes", "install.sh", "install.cmd", "repair.cmd", "status.cmd", "uninstall.cmd", "README.md"]) {
       fs.copyFileSync(path.join(__dirname, "..", file), path.join(tempRepo, file));
     }
     edit("LICENSE", "License text\n");
