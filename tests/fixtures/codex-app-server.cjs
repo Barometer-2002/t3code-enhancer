@@ -32,6 +32,8 @@ async function emitItem(item, done = {}, changeFile) {
 
 async function runTurn() {
   notify("turn/started", { threadId, turn });
+  // Keep the working row visible long enough for the browser to measure it.
+  await delay(1500);
   const target = path.join(project, "sample-e2e.txt");
   for (const id of ["read-first", "read-second"]) {
     const command = `Get-Content -LiteralPath sample-e2e.txt${id === "read-second" ? " -Tail 1" : ""}`;

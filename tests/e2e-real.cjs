@@ -516,7 +516,22 @@ async function checkWorkspace(evaluate, page) {
   await click('[contenteditable="true"]');
   await page("Input.insertText", { text: "Run the fixture file-edit turn." });
   await key("Enter", "Enter", 13);
+  let workingLabel;
+  await until("working duration visible", async () => {
+    workingLabel = await rect('[data-timeline-row-kind="working"] .tabular-nums > span');
+    return workingLabel?.width > 0;
+  });
   await until("completed fixture turn", () => evaluate("document.body.textContent.includes('Fixture edit completed.')"));
+  const turnToggle = '[data-timeline-row-kind="turn-fold"] button[aria-expanded]';
+  await until("finished turn toggle", () => exists(turnToggle));
+  const workedLabel = await rect(turnToggle + ' > span');
+  const replyText = await rect('[data-message-role="assistant"] p');
+  assert(workedLabel?.width && replyText?.width, "Missing completed duration label or reply paragraph");
+  const workingOffset = workingLabel.left - replyText.left;
+  const workedOffset = workedLabel.left - replyText.left;
+  assert(Math.abs(workingOffset) <= 0.5 && Math.abs(workedOffset) <= 0.5,
+    `Duration label offsets from reply text: working ${workingOffset}px, completed ${workedOffset}px`);
+  console.log(`Duration labels align with reply text (working: ${workingOffset}px, completed: ${workedOffset}px)`);
   const turnCard = '.t3e-turn-changes';
   await until("finished turn changes card", () => exists(turnCard + ' button[aria-expanded="false"]'));
   assert.equal(await evaluate(`document.querySelectorAll('${turnCard}').length`), 1);
@@ -536,8 +551,6 @@ async function checkWorkspace(evaluate, page) {
   await click('[aria-label="Toggle right panel"]');
   await until("turn diff closed", async () => !await exists('[data-right-panel-tabbar]'));
   console.log("Turn changes card shows net line totals, expands, and opens the file in Latest turn Diff");
-  const turnToggle = '[data-timeline-row-kind="turn-fold"] button[aria-expanded]';
-  await until("finished turn toggle", () => exists(turnToggle));
   if (await exists(turnToggle + '[aria-expanded="false"]')) await click(turnToggle, { scroll: true });
   const editGroup = '[data-t3e-same-file-group="edit"]';
   const toggle = '[data-timeline-row-kind="work-toggle"] button[aria-expanded="false"]';
