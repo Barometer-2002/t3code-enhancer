@@ -20,7 +20,7 @@
 | `chat` | 聊天分级与 Diff | 6 个（时间线 2、Diff 3、文件栏 1） | `timeline-ui.mjs`、`inline-diff-ui.mjs`、`files-explorer-ui.mjs` |
 | `workspace` | 整体界面与小窗交互 | 9 个（侧栏和对话布局 2、浮窗 6、托盘 1） | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
 
-预设见[安装方案](../README.md#选择安装方案)，联动禁用规则见[高级命令行选项](MAINTAINER_WORKFLOW.md#高级命令行选项)。各模块行为、锚点和验收记录见[模块索引](../README.md#文档导航)。
+预设见[安装方案](../README.md#选择安装方案)，联动禁用规则见[命令行选项](../README.md#命令行选项)。各模块行为、锚点和验收记录见[模块索引](../README.md#模块文档)。
 
 ### 硬边界
 
@@ -45,7 +45,7 @@ flowchart TD
     AST["语义定位与 AST 门禁: lib/resolver.cjs + lib/js-ast.cjs + lib/runtime-loader.cjs"]
     ASAR["归档读写层: lib/asar.cjs"]
     Patches["21 个通用补丁和 1 个 macOS 独立模式补丁"]
-    Runtime["6 外置零混淆 ESM 运行时: lib/runtime/*.mjs"]
+    Runtime["6 个外置零混淆 ESM 运行时: lib/runtime/*.mjs"]
 
     Entry --> CLI
     CLI --> State
@@ -96,7 +96,7 @@ flowchart TD
 | 11 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_USAGE_RINGS_V42` | `usage-rings-ui.mjs` |
 | 12 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V8` | — |
 | 13 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_NEW_CHAT_LAYOUT_V14` | — |
-| 14 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V15` | `files-explorer-ui.mjs` |
+| 14 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V19` | `files-explorer-ui.mjs` |
 | 15 | `workspace-floating-panels` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ThreadRouteView-*.js` | `T3_WORKSPACE_FLOATING_PANELS_V35` | `floating-panels-ui.mjs` |
 | 16 | `workspace-floating-tab-bar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PanelLayoutControls-*.js` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `tab-bar-ui.mjs` |
 | 17 | `workspace-floating-preview-toolbar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PreviewPanel-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | — |
@@ -188,10 +188,7 @@ flowchart LR
 
 ### 3.4 流程 D：主题三层分离与所有权保护
 
-- `themes/chatgpt-app.json` 的 `css` 字段按注释分为三层：
-  - **Layer 1**（`/* === LAYER 1:` 至 `/* === LAYER 2:` 之前）：官方白名单稳定样式；`--official` 通过 `extractOfficialTheme()` 截断此处生成纯官方主题。
-  - **Layer 2 / 3**（`/* === LAYER 2:` 之后）：增强布局、图标线宽、浮窗与组件样式。
-- **防误覆写/误删用户自定义主题**：`lib/theme-manager.cjs` 仅在 `.t3code-enhancer-theme-state` 元数据匹配，或现有 `chatgpt-app.json` 命中 `KNOWN_HISTORICAL_THEME_HASHES` SHA-256 加密白名单时，才认定其为本工具托管主题；否则保留用户文件或先备份为 `chatgpt-app.json.before-enhancer`，卸载时精准恢复原 `settings.json` 中的 `defaultTheme` 与时间戳。
+主题 CSS 按两条边界注释分层，`--official` 只取第一层。托管识别靠元数据和 SHA-256 白名单，用户自制的同名主题先备份。分层规则见[主题模块的三层结构](modules/theme.md#3-三层结构)，覆写保护与卸载恢复见[托管与事务](modules/theme.md#5-托管与事务)。
 
 ---
 
@@ -213,19 +210,11 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 ### 4.2 外置 ESM 运行时与实时输出速度隔离架构（`lib/runtime/usage-rings-ui.mjs`）
 
 - **统一运行时契约**：6 个外置模块均为纯 ESM、零 `import`，导出 `createXxxRuntime(host)` 工厂函数及可单测纯函数。`mountRuntime()` 将其独立写入 ASAR 资产目录并按内容 SHA-256 命名，既免除对宿主大 chunk 的臃肿污染，又让 `verifyRuntimeAssets()` 与 `inspectArchive()` 可逐字节校验运行时完整性。
-- **实时 `tok/s` 模型输出速度隔离订阅架构（重要范例）**：
-  - 宿主 `ThreadRouteView` 订阅的是 `quietThreadAtom(ref)`，该 atom 会剥离 `reasoning` / `assistant_message` 的 `text` 与 `updatedAt` 并抑制流式重渲染；同时客户端经 `Schema.DateTimeUtc` 解码后的所有时间字段均为 `Effect.DateTime.Utc` 对象（含 `.epochMilliseconds`，直接 `Date.parse()` 必返 `NaN`，统一经 `t3ParseTimestamp()` 解析）。
-  - **解耦方案**：不改动 `ThreadRouteView` 自身订阅；仅在 `T3RingsCtxProvider` 内对 `threadAtoms.threadAtom(threadRef)` 建立独立 `atomRegistry.subscribe(..., { immediate: true })` 订阅，按**模型实际活跃输出均值（累计输出 Token ÷ 合并后的活跃输出区间时长，严格剔除 TTFT 与工具等待耗时）**统计，经 `1000 ms` 统计间隔仅更新隔离的 `T3LiveSpeedCtx`（利用透传 `children` 引用让宿主对话树零重渲染）；工具停顿期保留当前统计均值不归零闪烁；轮次完成后 `t3LastTurnOutputRate()` 优先以未剥离 `turnItems` 的活跃输出时长计算模型真实解码速度（未落盘 `reasoning` 时自动扣减未计时的 `reasoningTokens`），并在底栏胶囊以 `上下文占比 · tok/s` 替换原具体 token 占用数，悬停浮层查看完整明细与 `本轮耗时`。
+- **实时速度的隔离订阅**（重要范例）：宿主主视图订阅的投影剥掉了流式文本，本工具在独立的子 Provider 里另订完整投影，只更新隔离的 Context，对话树不重渲染。订阅方式、统计口径和时间字段解析见[输入框模块](modules/usage-rings.md#33-实时速度隔离订阅)。
 
 ### 4.3 全链路 5 项去遥测盾（`lib/patches/no-telemetry.cjs`）
 
-| 层级 | 补丁 ID | 拦截机制 |
-| --- | --- | --- |
-| 服务端核心 | `no-telemetry` | 按词法语句边界重写 `getTelemetryIdentity`（返空 ID）、`getServerOwners`（返空数组）、`T3CODE_TELEMETRY_ENABLED` 默认改为 `false`、`AnalyticsService` 的 `make$NN` 改为纯空操作 |
-| 服务端 Relay | `no-telemetry-relay` | 切断 `WorkflowStore` 中 Relay OTLP 遥测追踪导出 |
-| 前端 Client | `no-telemetry-client` | 移除前端 `utils-*.js` 中 Axiom OTLP 追踪发送逻辑 |
-| 前端设置 UI | `no-telemetry-ui` | 更新设置页隐私说明提示，明确遥测已由增强包禁用 |
-| Electron 主进程 | `no-telemetry-desktop` | 启动时强制写入 `T3CODE_TELEMETRY_ENABLED=false` / `T3CODE_OTEL_SDK_DISABLED=true`，并通过 `session.defaultSession.webRequest.onBeforeRequest` 取消默认会话发往 `posthog.com`、`ingest.t3.codes`、`axiom.co`、`clerk-telemetry.com` 的请求（幂等保护，且保留 `"use strict"` 在首行） |
+服务端核心、Relay、前端 Client、设置界面和 Electron 主进程各一个补丁。目标文件、处理方式、拦截域名和边界见[隐私模块的五层防护](modules/privacy.md#2-五层防护)。
 
 ### 4.4 三端平台适配差异矩阵
 
@@ -239,11 +228,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 
 ### 4.5 构建测试与浏览器交互测试
 
-- `tests/verify.cjs` 提供三种执行模式。
-  - `npm run test:unit`（`--unit`，`<1s`）：Suite 1 ~ 3.7（主题三层分离、纯算法、跨平台 CLI 路由与行尾规范，零外部依赖）。
-  - `npm test` 运行 Suite 1 至 16，在本机原版 `server.asar` 和 `app.asar` 上构建 21 项补丁与 6 个外置运行时，验证 UI、交互、去遥测和托盘行为。本次使用 T3 Code 0.1.15。
-  - `Suite 12.5 verify014Contracts` 额外锁定 0.1.14 的真实契约：`anchorKey` / 单参 `onToggleWorkEntry`、五项时间线统计导入、`Tool calls` 编译消息、`resolveAccountLimits` 第 5 参、`pool`/`quotaAccounts`、`ultracodeToggle`、机器负载环形图、侧栏最近搜索、浮窗中英标题与主题 0.1.14 适配规则。
-  - `npm run test:full` 增加 Suite 17 和 18。Suite 17 用合成的 `v0.1.99` 归档检验 chunk 重命名、标识符改名、memo 槽位偏移、跨 chunk 导出、失配中止和 ESM 链接。Suite 18 检验三端归档、安装、损坏修复、缩减方案和事务回滚。两者均通过 `createSlimAsar()` 从基线提取目标 chunk 及其直接依赖。
+`tests/verify.cjs` 的三种执行模式和使用时机见[测试分层](../AGENTS.md#4-测试分层与修改检查清单)。其中 Suite 17 用合成的 `v0.1.99` 归档检验 chunk 重命名、标识符改名、memo 槽位偏移、跨 chunk 导出、失配中止和 ESM 链接。Suite 18 检验三端归档、安装、损坏修复、缩减方案和事务回滚。两者均通过 `createSlimAsar()` 从基线提取目标 chunk 及其直接依赖。
 
 #### 独立浏览器测试（Windows）
 
@@ -267,4 +252,4 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
    - 在 `lib/patches/` 实现补丁（必须提供 `targetSpec`、`marker`、`legacyMarkers`、`originalHash`，注入代码经 `ctx.recordInjectedCode()` 登记）；
    - 同步登记到 `lib/engine.cjs`（`ALL_PATCHES`，若带外置运行时再登记 `PATCH_RUNTIME_NAMES`）与 `lib/packs.cjs`（`PACKS` 及需要联动禁用时的 `PATCH_GROUPS`）；
    - 在 `tests/verify.cjs` 补齐行为验证并更新 `ALL_PATCHES.length` 断言。
-4. **打包 ZIP**：按[维护与升级](MAINTAINER_WORKFLOW.md#验收与打包)核对版本、完整门禁、脚本权限和解压校验。
+4. **打包 ZIP**：按[发版阶段](MAINTAINER_WORKFLOW.md#阶段-5review-修复与发版人工卡点-2)核对版本、完整门禁、脚本权限和解压校验。

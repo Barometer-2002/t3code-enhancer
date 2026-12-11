@@ -4061,6 +4061,14 @@ function verifyFilesChangesExplorer(asar) {
   ], "");
   assert.equal(tree.length, 1);
   assert.equal(tree[0].children.length, 1, "Duplicate normalized path must be deduplicated");
+  const deletionTree = t3BuildChangedFileTree([
+    { path: "deleted.md", changeType: "deleted", insertions: 0, deletions: 2 },
+    { path: "empty.txt", gitStatus: " D", insertions: 0, deletions: 0 },
+    { path: "emptied.md", changeType: "change", insertions: 0, deletions: 2 },
+  ], "");
+  assert.equal(deletionTree.find(file => file.name === "deleted.md").isDeleted, true);
+  assert.equal(deletionTree.find(file => file.name === "empty.txt").isDeleted, true, "A zero-line deletion is still a file deletion");
+  assert.equal(deletionTree.find(file => file.name === "emptied.md").isDeleted, false, "Deleting all text must not imply deleting the file");
   const collapsedTree = T3FeChangedTreeNodes({
     nodes: tree,
     depth: 1,
@@ -4119,27 +4127,73 @@ function verifyFilesChangesExplorer(asar) {
   const scopes = [];
   const opened = [];
   const openedPanels = [];
-  const filePanelState = { byThreadKey: { "env:thread": { surfaces: [] } }, open: (_ref, panel) => openedPanels.push(panel) };
+  const kept = [];
+  const filePanelState = {
+    byThreadKey: { "env:thread": { surfaces: [] } },
+    open: (_ref, panel) => openedPanels.push(panel),
+    openFile: (_ref, relativePath, line, tabMode) => {
+      assert.equal(line, null);
+      assert.equal(tabMode, "preview", "A single changed-file click must request a native preview tab");
+      const pane = filePanelState.byThreadKey["env:thread"];
+      const id = `file:${relativePath}`;
+      const existing = pane.surfaces.find(entry => entry.id === id);
+      opened.push(relativePath);
+      const surface = { id, kind: "file", relativePath, revealRequestId: opened.length,
+        ...(!existing || existing.tabMode === "preview" ? { tabMode } : {}) };
+      const previewIndex = pane.surfaces.findIndex(entry => entry.tabMode === "preview");
+      const surfaces = existing ? pane.surfaces.map(entry => entry.id === id ? surface : entry)
+        : previewIndex < 0 ? [...pane.surfaces, surface]
+        : pane.surfaces.map((entry, index) => index === previewIndex ? surface : entry);
+      filePanelState.byThreadKey["env:thread"] = { activeSurfaceId: id, surfaces };
+    },
+    keepFile: (_ref, relativePath) => {
+      kept.push(relativePath);
+      const pane = filePanelState.byThreadKey["env:thread"];
+      pane.surfaces = pane.surfaces.map(entry => {
+        if (entry.relativePath !== relativePath) return entry;
+        const { tabMode: _tabMode, ...pinned } = entry;
+        return pinned;
+      });
+    },
+  };
+  let branchWorkingFiles = [{ path: "added.ts", insertions: 2, deletions: 0 }];
+  let branchSources = [
+    { kind: "working-tree", files: [{ path: "added.ts", changeType: "new", additions: 2, deletions: 0 }] },
+    { kind: "branch-range", files: [
+      { path: "./added.ts", changeType: "new", additions: 1, deletions: 0 },
+      { path: "src/branch.ts", changeType: "change", additions: 3, deletions: 1 },
+    ] },
+  ];
+  let parsedFile = null;
+  let patchInput = null;
+  let metadataResult = null;
+  let patchResult = { data: { diff: "fixture-patch" } };
+  const comparisonEffects = [];
+  const HostFileDiff = () => {};
   const branchRuntime = loadRuntimeModule("files-explorer-ui").exports.createFilesExplorerRuntime({
     React: {
       Fragment: Symbol("Fragment"),
       useState: (init) => [typeof init === "function" ? init() : init, () => {}],
-      useEffect() {},
+      useEffect: effect => { comparisonEffects.push(effect); },
       useMemo: (fn) => fn(),
+      useRef: value => ({ current: value }),
+      useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
+      Children: { toArray: value => Array.isArray(value) ? value.filter(Boolean) : value ? [value] : [] },
+      cloneElement: (node, props) => feJsx(node.type, { ...node.props, ...props }),
     },
     jsx: feJsx,
     jsxs: feJsx,
     gitQueries: { status: () => branchStatus },
-    reviewQueries: { diffPreview: () => branchPreview },
+    reviewQueries: {
+      diffPreview: () => branchPreview,
+      diffFilePatch: input => { patchInput = input; return "branch-file-patch"; },
+    },
+    FileDiff: HostFileDiff,
+    parseDiff: diff => diff ? { kind: "files", files: [parsedFile] } : null,
     useQuery: (atom) => atom === branchPreview
-      ? { data: { sources: [
-          { kind: "working-tree", files: [{ path: "added.ts", changeType: "new", additions: 2, deletions: 0 }] },
-          { kind: "branch-range", files: [
-            { path: "./added.ts", changeType: "new", additions: 1, deletions: 0 },
-            { path: "src/branch.ts", changeType: "change", additions: 3, deletions: 1 },
-          ] },
-        ] } }
-      : { data: { workingTree: { files: [{ path: "added.ts", insertions: 2, deletions: 0 }] }, branchChanges: { baseRef: "main", insertions: 3, deletions: 1 } } },
+      ? metadataResult ?? { data: { sources: branchSources } }
+      : atom === "branch-file-patch" ? patchResult
+      : { data: { workingTree: { files: branchWorkingFiles }, branchChanges: { baseRef: "main", insertions: 3, deletions: 1 } } },
     diffPanelStore: { getState: () => ({ selectGitScope: (_ref, scope) => scopes.push(scope) }) },
     rightPanelStore: { getState: () => filePanelState },
   });
@@ -4148,14 +4202,7 @@ function verifyFilesChangesExplorer(asar) {
     cwd: "/repo",
     threadRef,
     allFilesNode: {},
-    onOpenFile: (relativePath) => {
-      const id = `file:${relativePath}`;
-      opened.push(relativePath);
-      filePanelState.byThreadKey["env:thread"] = {
-        activeSurfaceId: id,
-        surfaces: [{ id, kind: "file", relativePath, revealRequestId: opened.length }],
-      };
-    },
+    onOpenFile: () => assert.fail("Changed-file clicks must use the host preview-tab contract"),
   });
   const branchNodes = [];
   const walkBranch = (node) => {
@@ -4183,10 +4230,147 @@ function verifyFilesChangesExplorer(asar) {
     assert.equal(content.props.comparison.reveal, reveal);
     assert.equal(branchRuntime.T3FilePreviewContent({ filePanel: { ...filePanel, revealRequestId: 99 }, preview: nativePreview }), nativePreview);
   }
+  const pane = () => filePanelState.byThreadKey["env:thread"];
+  assert.equal(pane().surfaces.length, 1, "Consecutive single clicks must replace the temporary tab");
+  assert.equal(pane().surfaces[0].tabMode, "preview");
+  rowOf("branch.ts").props.children[0].props.onClick({ detail: 2 });
+  assert.equal(opened.length, 2, "The second click of a double-click must not reopen the file");
+  rowOf("branch.ts").props.children[0].props.onDoubleClick();
+  assert.deepEqual(kept, ["src/branch.ts"]);
+  assert.equal(pane().surfaces[0].tabMode, undefined);
+  const filePanel = { threadRef, relativePath: "src/branch.ts", revealRequestId: opened.length };
+  const nativeToggle = feJsx("button", { "data-t3e-native-preview": true });
+  const nativeHeader = feJsx("div", { children: [feJsx("nav", {}), nativeToggle, feJsx("button", { title: "Open" })] });
+  const nativeModeCalls = [];
+  const previewControl = { canRender: true, active: false, setActive: value => { previewControl.active = value; nativeModeCalls.push(value); } };
+  const renderContent = () => branchRuntime.T3FilePreviewContent({ filePanel, header: nativeHeader, preview: nativePreview, previewControl });
+  const renderHeader = () => branchRuntime.T3FilePreviewHeader({ filePanel, header: nativeHeader, previewControl });
+  assert.equal(renderContent().props.comparison.path, "src/branch.ts", "Pinning a cloned native surface must preserve its diff");
+  const openCount = opened.length;
+  for (const mode of ["preview", "source", "diff", "preview", "diff"]) {
+    const toolbar = renderHeader();
+    assert(!toolbar.props.children.includes(nativeToggle), "The old preview toggle must not target a hidden native body");
+    const switcher = toolbar.props.children.find(node => node.props?.["data-t3e-file-view-mode"]);
+    switcher.props.children.find(button => button.props["data-t3e-file-view"] === mode).props.onClick();
+    assert.equal(renderHeader().props.children[1].props["data-t3e-file-view-mode"], mode);
+    assert.equal(renderContent() === nativePreview, mode !== "diff");
+  }
+  assert.deepEqual(nativeModeCalls, [true, false, true], "Rendered/source switching must call the native setters");
+  assert.equal(opened.length, openCount, "Mode switching must keep the same navigation request and tab");
+  previewControl.canRender = false;
+  assert(!renderHeader().props.children[1].props.children.some(node => node.props["data-t3e-file-view"] === "preview"), "Source-only files must not offer an unsupported render mode");
+  rowOf("added.ts").props.children[0].props.onClick();
+  assert.equal(pane().surfaces.length, 2, "A new preview must preserve the pinned file");
+  assert.equal(pane().surfaces.filter(entry => entry.tabMode === "preview").length, 1);
   assert.deepEqual(scopes, [], "Changed file rows must keep the independent Changes scope");
   assert.deepEqual(openedPanels, []);
   branchNodes.find((node) => node.props?.className === "t3e-fe-all-changes-btn").props.onClick();
   assert.deepEqual(openedPanels, ["diff"], "All changes must still open the independent Changes panel");
+
+  branchWorkingFiles = [
+    { path: "removed.md", insertions: 0, deletions: 2 },
+    { path: "emptied.md", insertions: 0, deletions: 2 },
+  ];
+  branchSources = [
+    { kind: "working-tree", files: [
+      { path: "removed.md", changeType: "deleted" },
+      { path: "emptied.md", changeType: "change" },
+      { path: "empty.txt", changeType: "deleted", additions: 0, deletions: 0 },
+    ] },
+    { kind: "branch-range", files: [{ path: "removed.md", changeType: "deleted" }] },
+  ];
+  branchNodes.length = 0;
+  walkBranch(branchRuntime.T3FilesChangesLayout({ ...props, threadRef }));
+  const removedRows = branchNodes.filter(node => node.props?.className === "t3e-fe-file-row");
+  assert.equal(removedRows.length, 3, "Metadata-only empty deletions must not disappear from the tree");
+  for (const [name, deleted, hunks] of [["removed.md", true, [{}]], ["empty.txt", true, []], ["emptied.md", false, [{}]]]) {
+    const row = removedRows.find(node => JSON.stringify(node).includes(name));
+    const filename = collectNodes(row).find(node => node.props?.className?.startsWith("t3e-fe-file-name"));
+    assert.equal(filename.props.className.endsWith("is-del"), deleted, name + " must have the correct file-operation marker");
+    const badge = row.props.children[1];
+    const badgeNode = badge.type(badge.props);
+    assert.equal(badgeNode.props.className.endsWith("is-del"), deleted);
+    if (deleted) assert.equal(badgeNode.props.children.props.children.props.d, "M2.5 6h7");
+    row.props.children[0].props.onClick();
+    const panel = { environmentId: "env", threadRef, relativePath: name, revealRequestId: opened.length };
+    const header = branchRuntime.T3FilePreviewHeader({ filePanel: panel, header: nativeHeader, previewControl: { canRender: true } });
+    const modes = header.props.children[1].props.children.map(button => button.props["data-t3e-file-view"]);
+    assert.equal(Array.from(modes).join(","), deleted ? "diff" : "diff,preview,source", "A deleted path must not open a missing working-tree file");
+    parsedFile = { type: deleted ? "deleted" : "change", hunks };
+    const content = branchRuntime.T3FilePreviewContent({ filePanel: panel, preview: nativePreview, theme: "light" });
+    const rendered = collectNodes(content.type(content.props));
+    assert.equal(rendered.some(node => node.props?.["data-t3e-file-deleted"] === ""), deleted);
+    assert.equal(rendered.some(node => node.type === HostFileDiff), hunks.length > 0);
+    if (!hunks.length) assert(rendered.some(node => node.props?.role === "status" && node.props.children.includes("File deleted. No text content")), "An empty deleted file must explain the zero-line change");
+    assert.equal(patchInput.input.request.file.path, name);
+    assert.equal(patchInput.input.request.file.sourceKind, name === "removed.md" ? "branch-range" : "working-tree");
+  }
+
+  // A stale changed-file row can outlive a revert. Only a successful query may
+  // send it back to ordinary preview; loading and errors must remain visible.
+  branchSources = [];
+  const renderComparison = () => {
+    rowOf("branch.ts").props.children[0].props.onClick();
+    const panel = { environmentId: "env", threadRef, relativePath: "src/branch.ts", revealRequestId: opened.length };
+    comparisonEffects.length = 0;
+    const content = branchRuntime.T3FilePreviewContent({ filePanel: panel, preview: nativePreview });
+    return { panel, rendered: content.type(content.props) };
+  };
+  for (const result of [{ isPending: true }, { error: new Error("offline") }, { data: null }]) {
+    metadataResult = result;
+    assert.notEqual(renderComparison().rendered, nativePreview, "Unconfirmed or failed metadata must not pretend there are no changes");
+  }
+  metadataResult = null;
+  const fallback = renderComparison();
+  assert.equal(fallback.rendered, nativePreview, "A confirmed unchanged file must show its ordinary preview");
+  const requestsBeforeFallback = opened.length;
+  const keptBeforeFallback = kept.length;
+  comparisonEffects.splice(0).forEach(effect => effect());
+  assert.equal(branchRuntime.T3FilePreviewContent({ filePanel: fallback.panel, preview: nativePreview }), nativePreview);
+  const defaults = [];
+  assert.equal(branchRuntime.T3FilePreviewHeader({ filePanel: fallback.panel, header: nativeHeader, previewControl: { canRender: true, active: false, setActive: value => defaults.push(value) } }), nativeHeader);
+  comparisonEffects.splice(0).forEach(effect => effect());
+  assert.deepEqual(defaults, [true], "An unchanged renderable file must default to its rendered preview");
+  assert.equal(opened.length, requestsBeforeFallback, "Fallback must keep the existing temporary tab");
+  assert.equal(kept.length, keptBeforeFallback);
+
+  branchSources = [{ kind: "working-tree", files: [{ path: "src/branch.ts", changeType: "change" }] }];
+  patchResult = { data: { diff: "" } };
+  assert.equal(renderComparison().rendered, nativePreview, "A successfully loaded empty diff must fall back too");
+  for (const result of [{ isPending: true }, { error: new Error("offline") }, { data: null }]) {
+    patchResult = result;
+    assert.notEqual(renderComparison().rendered, nativePreview, "Pending/failed file patches must not be mistaken for no changes");
+  }
+  for (const changeType of ["new", "deleted", "rename"]) {
+    branchSources = [{ kind: "working-tree", files: [{ path: "src/branch.ts", changeType }] }];
+    patchResult = { data: { diff: "" } };
+    const result = renderComparison();
+    assert.equal(result.rendered === nativePreview, changeType !== "deleted", "Zero-text changes default to preview only while the file still exists");
+    if (changeType !== "deleted") {
+      comparisonEffects.splice(0).forEach(effect => effect());
+      const toolbar = branchRuntime.T3FilePreviewHeader({ filePanel: result.panel, header: nativeHeader, previewControl: { canRender: false } });
+      const switcher = toolbar.props.children[1];
+      assert.equal(switcher.props["data-t3e-file-view-mode"], "preview");
+      assert.equal(Array.from(switcher.props.children, button => button.props["data-t3e-file-view"]).join(","), "diff,preview", "A zero-text Git operation must retain its Changes entry without offering binary source");
+      switcher.props.children[0].props.onClick();
+      const chosen = branchRuntime.T3FilePreviewContent({ filePanel: result.panel, preview: nativePreview });
+      assert.notEqual(chosen.type(chosen.props), nativePreview, "A manually selected Changes view must not bounce back to preview");
+    }
+  }
+  for (const [name, canRender] of [["demo.gif", false], ["demo.md", true]]) {
+    branchSources = [{ kind: "working-tree", files: [{ path: "src/branch.ts", changeType: "change" }] }];
+    patchResult = { data: { diff: "Binary files a/" + name + " and b/" + name + " differ\n" } };
+    parsedFile = { name, type: "change", hunks: [] };
+    const result = renderComparison();
+    assert.equal(result.rendered, nativePreview, "No displayable text diff must default to preview for " + name);
+    comparisonEffects.splice(0).forEach(effect => effect());
+    const renderedCalls = [];
+    const toolbar = branchRuntime.T3FilePreviewHeader({ filePanel: result.panel, header: nativeHeader, previewControl: { canRender, active: false, setActive: value => renderedCalls.push(value) } });
+    assert.equal(toolbar.props.children[1].props["data-t3e-file-view-mode"], "preview");
+    comparisonEffects.splice(0).forEach(effect => effect());
+    assert.deepEqual(renderedCalls, canRender ? [true] : [], "Only supported rich previews should change the native render setting");
+  }
+  comparisonEffects.length = 0;
   assert.equal(treeScans, 1);
   assert.equal(typeof expandAllSyncRef.current, "function", "T3FilesChangesLayout must register expandAllSyncRef callback");
   expandAllSyncRef.current(false);
@@ -4252,6 +4436,10 @@ function verifyFilesChangesExplorer(asar) {
     !themeJson.css.includes("--chat-content-max-width: 48rem") &&
       themeJson.css.includes('[data-testid="timeline-minimap"]'),
     "themes/chatgpt-app.json must preserve native chat lane gutter and keep timeline-minimap visible"
+  );
+  assert(
+    !/\.t3e-nc-hero\s*\{[^}]*padding/.test(themeJson.css),
+    "themes/chatgpt-app.json must not override the new-chat hero padding: the patch keeps it centred beside the details panel"
   );
   assert(
     themeJson.css.includes('[data-panel-layout-controls] :is(button, [data-slot="toggle"]):is([data-pressed], [aria-pressed="true"])') &&

@@ -1,6 +1,6 @@
 # 模块：新建对话页布局（new-chat-layout）
 
-> [模块索引](../../README.md#文档导航) · [架构](../ARCHITECTURE.md)
+> [模块索引](../../README.md#模块文档) · [架构](../ARCHITECTURE.md)
 
 ## 1. 定位
 

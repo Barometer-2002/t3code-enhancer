@@ -1,6 +1,6 @@
 # 模块：行内 Diff 与侧栏定位（inline-diff）
 
-> [模块索引](../../README.md#文档导航) · [架构](../ARCHITECTURE.md)
+> [模块索引](../../README.md#模块文档) · [架构](../ARCHITECTURE.md)
 
 ## 1. 定位
 
@@ -77,7 +77,7 @@
 | --- | --- |
 | Suite 9 `verifyInlineEditDetail` | 行内 Diff 展开/折叠、行级着色、增删统计、共享行总计 |
 | Suite 12 | 侧栏定位、tool-call 回退、静默慢请求标记 |
-| Suite 2 ~ 4 | `inline-diff-ui` 资产、桥接、Marker |
+| Suite 4 | `inline-diff-ui` 资产、桥接、Marker |
 | `tests/e2e-real.cjs` | 真实浏览器中的 Diff 卡片与侧栏跳转 |
 
 ## 7. 边界与风险

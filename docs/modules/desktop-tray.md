@@ -1,12 +1,12 @@
 # 模块：桌面系统托盘（desktop-tray）
 
-> [模块索引](../../README.md#文档导航) · [架构](../ARCHITECTURE.md)
+> [模块索引](../../README.md#模块文档) · [架构](../ARCHITECTURE.md)
 
 ## 1. 定位
 
 把 T3 Code 关闭主窗口的行为改为“隐藏到系统托盘”，让长任务、终端、本地服务继续运行；通过托盘菜单随时唤回、切换关闭行为或彻底退出。
 
-- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V2`）
+- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V3`）
 - 目标：`apps/desktop/dist-electron/main.cjs`（`DESKTOP_MAIN` 语义指纹）
 - 归属 Pack：`workspace`（可用 `--no-desktop-tray` 单项排除）
 
@@ -72,7 +72,7 @@
 | --- | --- |
 | Suite 15 `verifyDesktopTray` | 关闭隐藏、托盘还原、开关持久化、退出清理 |
 | Suite 15.5 | 与去遥测桌面补丁共存、`"use strict"` 位置、幂等 |
-| Suite 2 ~ 4 | Marker、targetSpec、构建产物 |
+| Suite 4 | Marker、targetSpec、构建产物 |
 | Suite 18 | Windows 双档事务回滚时桌面补丁的完整性 |
 
 ## 7. 边界与风险

@@ -1,6 +1,6 @@
 # 模块：对话时间线（timeline）
 
-> [模块索引](../../README.md#文档导航) · [架构](../ARCHITECTURE.md)
+> [模块索引](../../README.md#模块文档) · [架构](../ARCHITECTURE.md)
 
 ## 1. 定位
 
@@ -80,7 +80,7 @@
 | --- | --- |
 | Suite 14 `verifySameFileFolding` | 同文件读取/编辑折叠、范围合并、统计汇总、父级联动清理 |
 | Suite 12.5 `verify014Contracts` | `anchorKey`、单参 `onToggleWorkEntry`、`Tool calls` 编译消息、五项统计导入、唯一 `T3ReviewQueries` 导入 |
-| Suite 2 ~ 4 | 构建产物中的 `timeline-ui` 资产、桥接绑定、Marker |
+| Suite 4 | 构建产物中的 `timeline-ui` 资产、桥接绑定、Marker |
 | Suite 17 | 跨版本变异下语义定位与 auto-adapt |
 | `test:e2e` C18 | 完成轮次后显示一张汇总卡，核对本轮净增删，展开并打开对应文件的轮次 Diff |
 

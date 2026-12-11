@@ -1,6 +1,6 @@
 # 模块：输入框、模型面板与实时统计（usage-rings）
 
-> [模块索引](../../README.md#文档导航) · [架构](../ARCHITECTURE.md)
+> [模块索引](../../README.md#模块文档) · [架构](../ARCHITECTURE.md)
 
 ## 1. 定位
 
@@ -88,6 +88,7 @@
 - 统计间隔 `T3_SPEED_STAT_INTERVAL_MS = 1000ms`；暂停判定 `T3_SPEED_PAUSE_GAP_MS = 2500ms`；空闲阈值 `T3_SPEED_IDLE_THRESHOLD_MS = 1800ms`；首帧 `250ms`。
 - 只更新隔离的 `T3LiveSpeedCtx`，利用透传 `children` 引用避免宿主对话树重渲染。
 - 切换 `threadRef` 时用 `threadKey` 标记，清理函数退订旧 atom 并清零采样器。
+- 轮次完成后，`t3LastTurnOutputRate()` 优先用未剥离 `turnItems` 的活跃输出时长计算；`reasoning` 未落盘时，自动扣减没有计时的 `reasoningTokens`。
 
 ### 3.4 时间字段
 
@@ -122,7 +123,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 | 测试 | 覆盖 |
 | --- | --- |
 | Suite 11 `verifyUsageRingsUX` | `+` 菜单、权限/模型弹窗、思考深度刻度、双环、上下文/统计卡、速度档位 |
-| Suite 2 ~ 4 | 构建产物中的 runtime 资产、桥接绑定、宿主替换 |
+| Suite 4 | 构建产物中的 runtime 资产、桥接绑定、宿主替换 |
 | Suite 17 | 跨版本变异下 `usage-rings` 的 auto-adapt 与 ESM 链接 |
 | `tests/e2e-real.cjs` | 真实浏览器中的输入框底栏、模型面板、窄窗布局 |
 

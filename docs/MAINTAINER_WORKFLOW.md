@@ -1,8 +1,10 @@
 # 维护与升级
 
-> [项目首页](../README.md) · [架构](ARCHITECTURE.md) · [模块索引](../README.md#文档导航) · [开发约束](../AGENTS.md)
+> [项目首页](../README.md) · [架构](ARCHITECTURE.md) · [模块索引](../README.md#模块文档) · [开发约束](../AGENTS.md)
 
-[流水线](#二五段式标准流水线sop) · [上游升级适配](#上游升级适配) · [验收记录索引](#验收记录索引) · [v0.2.5 发布候选](#v025-本地发布候选)
+[发布流水线](#二五段式标准流水线sop) · [上游升级适配](#上游升级适配) · [验收记录索引](#验收记录索引)
+
+本页写给维护者。安装步骤、[命令行选项](../README.md#命令行选项)和[常见问题](../README.md#常见问题)在 README。
 
 GitHub Actions 在三端执行静态门禁、单测与验包。本机使用原版 T3 Code 归档运行全量构建、跨版本变异、事务回滚和独立浏览器测试。[CI 工作流](https://github.com/Barometer-2002/t3code-enhancer/blob/main/.github/workflows/ci.yml)。
 
@@ -23,45 +25,9 @@ GitHub Actions 在三端执行静态门禁、单测与验包。本机使用原�
 
 > **安全边界**：`release:publish` 默认加 `--draft`（草稿），且强拦截本地/远端已存在的同名 tag，杜绝原地覆写已公开版本。预览版（`-alpha.N` / `-beta.N` / `-preview.N` / `-rc.N`）会自动附带 `--prerelease`。
 
-> 在 Windows PowerShell 中，若 npm 转发失败，可直接执行对应的 Node.js 脚本。曾遇到参数被吞掉的命令为 `npm run xxx -- --flag` 。例如 `node scripts/preflight.cjs --full`。
+> Windows PowerShell 下，`npm run xxx -- --flag` 可能丢掉参数。带参数时直接调脚本（如 `node scripts/preflight.cjs --full --e2e`），并确认输出里确实跑了对应项目。
 
 ---
-
-## 高级命令行选项
-
-日常命令和交互菜单见 [README](../README.md#安装与使用教程)。`install`、`status`、`repair`、`uninstall` 和 `build` 可加 `--` 调用，`restore` 是 `uninstall` 的别名。无参默认执行 `status`，`-v` 显示版本，`-h` 显示帮助。
-
-| 选项 | 适用命令 | 作用 |
-| --- | --- | --- |
-| `--preset <id>` | `install` / `repair` / `build` | 组合见[安装方案](../README.md#选择安装方案)，与 `--packs` 互斥 |
-| `--packs <a,b,c>` | `install` / `repair` / `build` | 从 `theme`、`privacy`、`composer`、`chat` 和 `workspace` 中选择，与 `--preset`、`--theme-only` 互斥 |
-| `--official` | `install` / `repair` | 仅装 Layer 1 官方稳定主题层，适合搭配 `theme-only` 或 `clean`。安装交互补丁时可能缺少配套样式 |
-| `--theme-only` | `install` / `repair` / `uninstall` | 仅操作主题 |
-| `--patch-only` | `install` / `repair` | 仅操作代码补丁。`repair` 沿用原模块和排除项，可用 `--preset` 或 `--packs` 改选 |
-| `--no-<patch-id>` | `install` / `repair` / `build` | 排除指定补丁。例如 `install --preset full --no-desktop-tray` |
-| `--asar <path>` | Windows / Linux 解包版 | 指定 `server.asar` 或 `app.asar`。也可以设置 `T3CODE_ASAR` |
-| `--appimage <path>` | Linux | 指定官方 AppImage 路径 |
-| `--app <path>` | macOS | 指定官方 `.app` 路径，默认 `/Applications/T3 Code (Beta).app` |
-| `--shared-data` | Linux / macOS | 共用 `~/.t3`。安装时启用 ChatGPT App 主题，卸载时恢复原主题。共用时请关闭另一版客户端 |
-| `--keep-theme` | `uninstall` | 撤回代码补丁并保留主题 |
-| `--purge-backup` | `uninstall` | 还原原版并删除 `.before-t3code-enhancer` 备份 |
-| `--purge-profile` | Linux / macOS `uninstall` | 同时删除增强版的独立配置目录 |
-
-使用 `--no-<patch-id>` 排除以下任意组员时，安装器会排除整组。`usage-rings`、`files-changes-explorer`、`sidebar-new-chat`、`new-chat-layout` 和 `desktop-tray` 可以单独排除。
-
-- 隐私组包含 `no-telemetry`、`no-telemetry-relay`、`no-telemetry-client`、`no-telemetry-ui` 和 `no-telemetry-desktop`。
-- 时间线组包含 `timeline-collapse` 和 `timeline-collapse-summary`。
-- Diff 组包含 `inline-file-diff`、`inline-file-diff-side-reveal` 和 `inline-file-diff-quiet-review-toast`。
-- 浮窗组包含 `workspace-floating-panels`、`workspace-floating-tab-bar`、`workspace-floating-preview-toolbar`、`workspace-floating-preview-responsive`、`workspace-floating-mini-player` 和 `workspace-floating-preview-surface`。
-
-### 安装与修复排查
-
-- **ASAR 维护命令持锁。** 确认没有安装或修复进程正在运行，再删除报错中列出的空锁目录（如 `.t3code-enhancer-asar.lock`），然后运行 `repair`。
-- **Windows 跳过桌面端补丁。** `--asar` 只操作指定归档。省略 `--asar`，让安装器自动配对处理 `server.asar` 和 `app.asar`。
-- **Windows 原版备份版本不一致。** 单档损坏时，安装器以可读归档的版本选择备份。两个归档版本不同或无法确定时，先用同版本官方安装包恢复客户端。
-- **Linux AppImage 端口被占用。** 独立配置默认用 `3774`。可运行 `T3CODE_PORT=3775 "${XDG_DATA_HOME:-$HOME/.local/share}/t3code-enhancer/launch.sh"` 切换。
-- **macOS 需要指定原版路径。** 用 `--app` 创建增强副本并重签名。原地改包会破坏官方 `.app` 的签名和完整性校验。
-- **旧版 AppImage 或 macOS 增强副本无法读取安装方案。** 正常情况下配置目录会保存方案。方案丢失时，可用 `repair --preset <id>` 或 `repair --packs <a,b,c>` 指定。
 
 ## 二、五段式标准流水线（SOP）
 
@@ -112,51 +78,41 @@ GitHub Actions 在三端执行静态门禁、单测与验包。本机使用原�
    同一补丁修两轮仍失败时停下，说明卡点。
 ```
 
----
-
 ### 阶段 2：隔离 Worktree 试配规范
 
 - **绝不污染主工作区 `main`**：所有社区 PR 集成、Issue 修复与上游版本试配都在独立 worktree 进行（如 `integrate/pr-9-fix-tray`、`fix/issue-10-speed-tiers` 或 `feat/t3code-<newVersion>`）。
 - **绝不触碰运行中的生产 ASAR**：Windows 上测试统一通过 `tests/verify.cjs`（临时副本构建）与 `tests/e2e-real.cjs`（临时 `server.asar` + 脱敏环境变量 + 无头 Chrome）完成。
 - **单分支收敛**：若社区 PR 本身干净且基于最新 `main`，可直接在该 PR 分支上审查合入；若需要解决冲突、补齐 `MARKER`/单测/三端兼容，则统一沉淀在 `integrate/pr-<N>-<slug>` 集成 PR 中，保留原作者 commit 或 `Co-authored-by`。对于可自动定位的社区 Issue，同样以独立的 `fix/issue-<N>-<slug>` / `feat/issue-<N>-<slug>` Draft PR 交付，正文中关联 `Closes #<N>` 或 `Refs #<N>`，避免未经审查直接公开评论或关闭 Issue。
 
----
-
 ### 阶段 3：提交给你审查与测试（人工卡点 1）
 
 每次提交给你审查的集成或修复 PR，应包含以下交付物（纯排查型 Issue 不开 PR，只在报告中给出根因排查结论、备选方案与建议回复草稿）：
+
 1. **GitHub Draft PR + T3 Code Review Guide**：通过 `write_pull_request_guides` 生成导览，按模块走查 diff；
 2. **试配/修复摘要**：明确列出原 PR / Issue 诉求、维护者试配或修复改了什么；
 3. **测试矩阵证据**：`preflight` / `test:unit` / `test` / `test:full` / `test:e2e` 的实跑通过结论与未覆盖的真机边界（如 macOS/Linux 实机桌面托盘）；
-4. **PR 监听接续**：已开启 `watch_pull_request`——你在 GitHub PR 上发表行内 Review 意见或 Request Changes 后，对应线程自动唤醒修复、重跑门禁并回复评论。
-
----
+4. **PR 监听接续**：已开启 `watch_pull_request`。你在 GitHub PR 上发表行内 Review 意见或 Request Changes 后，对应线程自动唤醒修复、重跑门禁并回复评论。
 
 ### 阶段 4：提交前准备（Pre-commit / Pre-merge 硬门禁）
 
 合并进 `main` 之前，必须跑通 `npm run preflight`（重大改动加 `--full --e2e`）：
+
 - **零依赖检查**：`package.json` 无外部依赖，版本号符合 `lib/version.cjs` 规范；
 - **注册表闭环**：`ALL_PATCHES`、`PACKS`、`PATCH_GROUPS`、`PATCH_RUNTIME_NAMES`、`lib/runtime/*.mjs` 全部对齐，外置运行时零顶层 `import`；
 - **Marker 连续性**：每个补丁 `T3_*_V<N>` 的 `legacyMarkers` 必须连续包含 `V1..V(N-1)`；若改动了补丁或外置运行时但未递增 `MARKER`，脚本会自动发出告警（可用 `--strict-markers` 升级为硬阻断）；
 - **跨端卫生检查**：`install.sh` 保持 LF + `100755`、`*.cmd` 保持 CRLF + `chcp 65001`、其余代码/文档保持 LF、`themes/chatgpt-app.json` 三层注释完整；
-- **Git 与文档一致性**：`git diff --check` 无残渣，README 的安装教程和版本说明齐全，README 与 `AGENTS.md` 的版本或基线信息同步。
-
----
+- **Git 与文档一致性**：`git diff --check` 无残渣，README 的安装教程和版本说明齐全，README 与 `AGENTS.md` 的版本或基线信息同步，架构映射表的 Marker 与代码一致，Markdown 本地链接目标存在。
 
 ### 阶段 5：Review 修复与发版（人工卡点 2）
 
 所有审查意见修复并合入 `main` 后，按以下固定顺序发版：
 
-1. **确定新版本号并更新文档**（遵守 [AGENTS.md](../AGENTS.md) 策略）：
-   - 常规小版本适配（仅刷新基线哈希/少量锚点）或缺陷修复：递增 **`PATCH`**（如 `0.2.0` → `0.2.1`）；
-   - 功能重构或架构级大改版：递增 **`MINOR`**（如 `0.2.x` → `0.3.0`）；
-   - 公测预览版：使用 `-preview.<N>` 后缀（如 `0.2.1-preview.1`）。
-   - 同步更新 `package.json` 与 `README.md`（涉及基线变动时同步 `AGENTS.md` 与相关模块）。
+1. **确定版本号并更新文档**：按[版本号规则](../README.md#版本号规范与客户端适配规则)定号，同步 `package.json` 与 `README.md`（涉及基线变动时同步 `AGENTS.md` 与相关模块）。
 2. **发版前全量门禁**：
    ```bash
    npm run preflight -- --full --e2e --strict-clean
    ```
-   （若刚改完文档版本号尚未提交，先提交 `Release vX.Y.Z` commit，再跑 `--strict-clean`。）
+   若刚改完版本号尚未提交，先提交 `Release vX.Y.Z` commit，再跑 `--strict-clean`。
 3. **打包与解压验包**：
    ```bash
    npm run release:pack -- --write-notes
@@ -169,12 +125,14 @@ GitHub Actions 在三端执行静态门禁、单测与验包。本机使用原�
    npm run release:publish
    npm run release:publish -- --execute
    ```
-   - 校验分支、工作区、本地与远端 tag、发版说明中的 ZIP SHA-256，并逐文件核对 ZIP 与待发布 Git 提交的内容。打包后提交了源码变更时，重新打包并更新发版说明。
+   - 校验分支、工作区、本地与远端 tag、发版说明中的 ZIP SHA-256，并逐文件核对 ZIP 与待发布 Git 提交的内容。打包后又提交了变更时，重新打包并更新发版说明。
    - 将已校验的提交推送至发版分支，给同一提交打 annotated tag `vX.Y.Z`，随后在 GitHub 创建 **Draft Release**（预览版自动带 `--prerelease`）。
    - **人工卡点**：在 GitHub Release 网页最后核对一遍附件、SHA-256 与正文，点击 **Publish release**。
 5. **本机实机更新验证**：
    - 彻底退出正在运行的 T3 Code（包含右下角系统托盘图标）；
    - 运行 `node cli.cjs repair`（或解压新 ZIP 双击 `repair.cmd`），重新启动 T3 Code 确认生效。
+
+---
 
 ## 上游升级适配
 
@@ -187,8 +145,8 @@ AI 或维护者按顺序执行，细节见后面各节。
    - `needs-review`：定位成功但哈希是新的，复核关键结构后刷新基线（步骤 2）。
    - `needs-fix`（退出码 2）：按 `failed` 列表修锚点（步骤 3），重新探测直到不再失败。
 2. **分支**：在独立分支或 worktree 做，不覆盖运行中的 ASAR。
-3. **测试**：`node scripts/preflight.cjs --full --e2e`。Windows PowerShell 下 `npm run preflight -- --full --e2e` 会丢参数，直接调 node，并确认输出里真的跑了隔离浏览器回归。
-4. **实机生效**：改了补丁或运行时，需彻底退出 T3 Code 后跑 `repair.cmd`。只改主题可热更新（`prepareThemeTransaction().commit()`），不要用 `install --theme-only`，它会覆盖已保存的安装方案。
+3. **测试**：`node scripts/preflight.cjs --full --e2e`。
+4. **实机生效**：改了补丁或运行时，需彻底退出 T3 Code 后跑 `repair.cmd`。只改主题可热更新：`node cli.cjs install --theme-only`，已保存的补丁方案会保留。
 5. **人工看界面**：按下面的清单，由维护者确认。
 6. **收尾**：更新文档和发版清单，本地提交。推送、建 PR、发版前须维护者确认。
 
@@ -212,18 +170,11 @@ AI 或维护者按顺序执行，细节见后面各节。
 - 新增/删除/重命名原子补丁或外置运行时；
 - 跨平台归档形态变化（Windows 双档 / Linux、macOS 单档）。
 
-不适用于：纯主题配色调整（走 [主题设计规范](modules/theme.md#设计规范)）、纯文档修订。
+不适用于：纯主题配色调整（走[主题设计规范](modules/theme.md#设计规范)）、纯文档修订。
 
-### 2. 不可违反的红线
+### 2. 红线
 
-1. **版本单一真相**：工具版本只认 `package.json`，由 `lib/version.cjs` 校验；不得在代码/文档另立版本号。
-2. **禁止覆写已发布版本**：已公开发布的 tag 与 ZIP 不原地覆写；修复必须递增版本号。
-3. **禁止写死混淆名**：不得把 `Cs`、`ve`、`hW` 等短名作为唯一锚点；必须用 `targetSpec` / `findUniqueFunction` / `resolveImportedAlias` 等语义定位。
-4. **禁止固定 memo 下标**：向宿主组件追加 memo 值时，必须 `ctx.allocateMemoSlots()`，不得硬写 `cache[N]`。
-5. **禁止跳过门禁**：`apply()`、语法检查、AST 作用域检查、ESM 链接闭环任一失败，构建必须中止。
-6. **禁止改核心协议**：不改会话/工作区数据结构、模型通信协议、Agent 执行引擎。
-7. **禁止覆盖运行中的生产 ASAR**：测试用临时副本；本机生效需用户彻底退出 T3 Code 后执行 `repair`。
-8. **外置运行时零 `import`**：`lib/runtime/*.mjs` 不得出现顶层 `import`；宿主依赖一律工厂注入。
+适配全程遵守 [AGENTS.md 的硬性边界](../AGENTS.md#1-硬性边界与开发约束)与[核心机制](../AGENTS.md#2-核心架构与隐蔽设计机制)。任何一道构建门禁失败都必须中止，不得放行。
 
 ### 3. 适配前准备
 
@@ -279,60 +230,24 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 - 用 `[class*="..."]`、`:has()` 深层嵌套等脆弱 CSS 选择器定位宿主组件；
 - 把 `t[1220]` 这类槽位下标写死。
 
-#### 步骤 4：Marker 纪律
+#### 步骤 4：Marker 与登记
 
 - 任何**注入结构**变化（新增/删除/改写注入代码、桥接字段、组件结构）都必须递增 `MARKER`，并把旧值加入 `LEGACY_MARKERS`。
 - 仅主题 JSON/CSS 调整不需要递增补丁 Marker。
 - 新增子补丁必须同步登记：
   1. `lib/engine.cjs` 的 `ALL_PATCHES`；
-  2. 如有外置运行时，`PATCH_RUNTIME_NAMES`；
+  2. 如有外置运行时，`PATCH_RUNTIME_NAMES`（登记要求见 [AGENTS §2.1](../AGENTS.md#21-外置零混淆运行时libruntimemjs--libruntime-loadercjs)）；
   3. `lib/packs.cjs` 的 `PACKS` 与 `PATCH_GROUPS`（如联动）；
   4. `docs/ARCHITECTURE.md` 映射表、对应模块的行为与验收记录。
+- 新增桌面补丁时确认 `scope: "desktop"`，且单档/双档过滤逻辑都能命中。归档过滤规则见 [AGENTS 的三端归档约束](../AGENTS.md#1-硬性边界与开发约束)。
 
-#### 步骤 5：外置运行时
+#### 步骤 5：测试与门禁
 
-- 保持零顶层 `import`；所有宿主依赖通过 `createXxxRuntime(host)` 注入。
-- 新增/重命名运行时必须登记 `PATCH_RUNTIME_NAMES`，否则 `inspectArchive()` 不会校验资产 SHA-256。
-- 修改 `createUsageRingsRuntime(host)` 的解构字段时，`tests/verify.cjs` 会断言 `bridge` 绑定每个无默认值的 `host` key。
-- 运行时纯函数优先，便于无 DOM 单测。
+按 [AGENTS 的测试分层](../AGENTS.md#4-测试分层与修改检查清单)选命令，发版前跑 `node scripts/preflight.cjs --full --e2e`。构建内置的四道门禁见[架构流程 B](ARCHITECTURE.md#32-流程-basar-补丁构建与四道-fail-closed-门禁)。
 
-#### 步骤 6：跨平台归档
+#### 步骤 6：同步文档
 
-- 始终用 `applicablePatchesForArchive()` 按归档内容过滤补丁；不得按平台硬编码模块列表。
-- Windows 默认成对处理 `server.asar` + `app.asar`；显式 `--asar` 单档只改目标并提示跳过跨端补丁。
-- Linux/macOS 单档合并 `app.asar`，同时包含 `apps/server/*` 与 `apps/desktop/*`。
-- macOS 禁止原地改 `.app`；必须经 `macos.cjs` / `--app` 独立副本 + 重签名。
-- 新增桌面补丁时确认 `scope: "desktop"`，且单档/双档过滤逻辑都能命中。
-
-#### 步骤 7：测试与门禁
-
-| 命令 | 何时必跑 |
-| --- | --- |
-| `npm run preflight -- --skip-tests` | 每次提交前 |
-| `npm run test:unit` | 改纯算法/CLI/主题校验 |
-| `npm test` | 每次补丁/引擎改动后的默认门禁 |
-| `npm run test:full` | 改 `engine`/`resolver`/`asar`/跨端事务，或发版前 |
-| `npm run test:e2e` | 改前端 UI/主题/布局 |
-| `node scripts/preflight.cjs --full --e2e` | 发版前最高门禁 |
-
-**四道构建门禁**（`buildPatchedArchive()` 内，任一失败即中止）：
-
-1. `apply()` 成功执行；
-2. `validateScriptSyntax()`（`node --check`）校验宿主替换产物与全部外置资产；
-3. `verifyInjectedScope()` 静态 AST 自由标识符检查；
-4. **ESM 链接闭环**：以最终替换后的产物集合校验每条相对 `import`（含 `default`、`export *` 递归转发、多变量导出）。
-
-#### 步骤 8：文档同步
-
-适配完成后必须同步：
-
-- `README.md` 首页版本、适配基线和更新记录；
-- `AGENTS.md` 基线版本、测试套件说明；
-- `docs/ARCHITECTURE.md` 映射表（Marker、目标文件、运行时）；
-- 对应 `docs/modules/*.md` 的升级锚点；
-- 如视觉有变化，更新 [主题模块](modules/theme.md#43-当前偏差登记必须显式记录)的偏差登记。
-
-`npm run preflight` 会校验 README / AGENTS 的版本与基线字符串；Marker 表由新增的文档检查校验。
+按[文档维护](#文档维护)的对照表更新。`npm run preflight` 会校验版本与基线字符串、Marker 映射表和本地链接目标。
 
 ### 5. 验收清单
 
@@ -345,7 +260,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 - [ ] `MARKER` / `LEGACY_MARKERS` 更新清单；
 - [ ] 外置运行时登记与零 `import` 确认；
 - [ ] 测试结果：`test:unit` / `test` / `test:full` / `test:e2e`（注明哪些未跑、为什么）；
-- [ ] 涉及外观时提供 [桌面渲染验收](modules/theme.md#桌面渲染验收) 记录。分别记录计算样式、隔离回归和两端窗口证据，标明未覆盖的区域。
+- [ ] 涉及外观时提供[桌面渲染验收](modules/theme.md#桌面渲染验收)记录。分别记录计算样式、隔离回归和两端窗口证据，标明未覆盖的区域；
 - [ ] 文档同步清单；
 - [ ] 未实机验证的平台/边界说明。
 
@@ -356,21 +271,23 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 - **安装失败**：Windows 逆序 rename 回滚；Linux/macOS 用 `replaceStagedInstall` / `recoverPreviousInstall` 恢复旧目录。
 - **已发布版本发现问题**：递增 PATCH 发布修复，不 force push、不覆写 tag。
 
-### 7. 版本适配案例：0.1.14 实测契约
+### 7. 历次适配遇到的契约变化
 
-以下是 0.1.14 适配中真实踩过的契约变化，后续版本同类改动按此排查：
+后续版本遇到同类改动时按此排查。
 
-| 变化 | 症状 | 正确做法 |
-| --- | --- | --- |
-| 工具组 props `disclosureAnchorKey` → `anchorKey`，`onToggleWorkEntry` 三参 → 单参 | 工具行展开/收起锚点恒为 `undefined` | 解构 `anchorKey`，`onToggleEntry:(key)=>toggle(key)`；断言不能只测字符串存在 |
-| `checkpointSummaries` 等并入 `issuePresentation`，`useQuery` 谓词变 `dataUpdatedAt:` / `isPending:` | 一个大 `try/catch` 把五个导入全部置空，同文件行数统计丢失 | 五项独立解析；0.1.14 上必须全部命中，失败即中止 |
-| `useI18n` / `useFormatMessage` 在部分 chunk 实为 `useGT` / `useMessages` | 中文界面露出英文或 `:eyJ...` 尾串 | 传 `{$_hash,$_tree}` 编译消息，或使用本工具自己的中英标签映射；不要给 `useGT` 传裸字符串 |
-| `resolveAccountLimits` 增加第 5 参 `model`，新增 `{kind:"pool"}` / `quotaAccounts` | 共享额度池显示 `—` | 传当前模型，并在账号维度缺失时回退 pool 窗口 |
-| `findSpeedTrait` 把 `ultracode` 拆到 `ultracodeToggle` | Ultracode 开关消失 | 在推理面板单独渲染并调用 `changeBoolean` |
-| `<html>` 根字号由界面滑块控制，`--font-size-code` 控制代码字号 | 写死字号会让相应滑块失效 | 使用 rem 或宿主字号变量，保留宿主字体平滑设置 |
-| `@pierre/diffs` / `@pierre/trees` 迁入 Shadow DOM | 外部 CSS 选择器失效 | 用主题 `colors`/`variants` 与可继承变量，不要猜 Shadow 内部类名 |
-| `WorkRow` 折叠时仍渲染空第二个容器 | 每条工具行下方出现空框 | `:empty { display:none }`，并避免展开态双层边框 |
-| 同一 chunk 可能有多条 `import` 声明 | `ensureChunkImport` 只查第一条，重复注入同名导入导致构建失败 | 遍历所有同路径 import，找到所需 export 后复用 |
+| 版本 | 变化 | 症状 | 正确做法 |
+| --- | --- | --- | --- |
+| 0.1.14 | 工具组 props `disclosureAnchorKey` → `anchorKey`，`onToggleWorkEntry` 三参 → 单参 | 工具行展开/收起锚点恒为 `undefined` | 解构 `anchorKey`，`onToggleEntry:(key)=>toggle(key)`；断言不能只测字符串存在 |
+| 0.1.14 | `checkpointSummaries` 等并入 `issuePresentation`，`useQuery` 谓词变 `dataUpdatedAt:` / `isPending:` | 一个大 `try/catch` 把五个导入全部置空，同文件行数统计丢失 | 五项独立解析；必须全部命中，失败即中止 |
+| 0.1.14 | `useI18n` / `useFormatMessage` 在部分 chunk 实为 `useGT` / `useMessages` | 中文界面露出英文或 `:eyJ...` 尾串 | 传 `{$_hash,$_tree}` 编译消息，或使用本工具自己的中英标签映射；不要给 `useGT` 传裸字符串 |
+| 0.1.14 | `resolveAccountLimits` 增加第 5 参 `model`，新增 `{kind:"pool"}` / `quotaAccounts` | 共享额度池显示 `—` | 传当前模型，并在账号维度缺失时回退 pool 窗口 |
+| 0.1.14 | `findSpeedTrait` 把 `ultracode` 拆到 `ultracodeToggle` | Ultracode 开关消失 | 在推理面板单独渲染并调用 `changeBoolean` |
+| 0.1.14 | `<html>` 根字号由界面滑块控制，`--font-size-code` 控制代码字号 | 写死字号会让相应滑块失效 | 使用 rem 或宿主字号变量，保留宿主字体平滑设置 |
+| 0.1.14 | `@pierre/diffs` / `@pierre/trees` 迁入 Shadow DOM | 外部 CSS 选择器失效 | 用主题 `colors`/`variants` 与可继承变量，不要猜 Shadow 内部类名 |
+| 0.1.14 | `WorkRow` 折叠时仍渲染空第二个容器 | 每条工具行下方出现空框 | `:empty { display:none }`，并避免展开态双层边框 |
+| 0.1.14 | 同一 chunk 可能有多条 `import` 声明 | `ensureChunkImport` 只查第一条，重复注入同名导入导致构建失败 | 遍历所有同路径 import，找到所需 export 后复用 |
+| 0.1.15 | 服务端 bundle 改为压缩输出，声明以逗号链连接 | 按多行写法写的锚点和测试变异规则失配 | 两种形态都要匹配 |
+| 0.1.15 | 不同 chunk 里出现结构相同的函数 | 语义定位命中错误的 chunk | `chunkSpec.preferImported`：优先宿主入口已引用的 chunk |
 
 ### 8. 常见失败对照
 
@@ -384,20 +301,15 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | 运行时资产校验失败 | 未登记/未写入/哈希不符 | 检查 `PATCH_RUNTIME_NAMES` 与 `mountRuntime` |
 | 旧备份覆盖新版 | 版本核对缺失 | 保留 `resolvePristineBaseline()` 的版本断言，不得绕过 |
 
-### 9. 0.1.15 实测契约
-
-| 变化 | 症状 | 正确做法 |
-| --- | --- | --- |
-| 服务端 bundle 改为压缩输出，声明以逗号链连接 | 按多行写法写的锚点和测试变异规则失配 | 两种形态都要匹配 |
-| 不同 chunk 里出现结构相同的函数 | 语义定位命中错误的 chunk | `chunkSpec.preferImported`：优先宿主入口已引用的 chunk |
+---
 
 ## 验收记录索引
 
 覆盖 5 个功能包、21 个通用补丁、1 个 macOS 独立模式专用补丁，以及安装与恢复入口。宿主能力列到增强层改变的入口或行为。验收时可按编号反馈问题，附上界面语言、窗口宽度、主题和复现步骤。**E2E** 指隔离 Windows 环境中使用真实 T3 前端和本地测试服务发起的交互。**自动** 指仓库的构建、组件、模拟或契约断言。**待验** 指还需要在对应界面、平台或真实数据下操作。组合场景只记已断言的部分。
 
-各模块页与本页合计 109 项。自动与 E2E 项已在 T3 Code 0.1.15 构建产物上重跑；标“历史”的记录取自 0.1.14。隔离验收，常规视口为 1440 × 900，窄窗为 720 × 800，设备像素比为 1。用本地模拟服务和临时 Git 仓库构造可重复的会话和文件变化。原生桌面能力与视觉验收另按对应条目核对。
+各模块页与本页合计 109 项。自动与 E2E 项已在 T3 Code 0.1.15 构建产物上重跑；标“历史”的记录取自 0.1.14。隔离验收的常规视口为 1440 × 900，窄窗为 720 × 800，设备像素比为 1，用本地模拟服务和临时 Git 仓库构造可重复的会话和文件变化。原生桌面能力与视觉验收另按对应条目核对。
 
-各模块的编号、操作和证据见[模块索引](../README.md#文档导航)。
+各功能的编号、操作和证据见[各模块页](../README.md#模块文档)。下表是没有单独模块页的安装与平台项。
 
 ### 验收记录
 
@@ -419,115 +331,45 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 
 ## 文档维护
 
-1. **一件事只写一处**。其它地方放链接，不复制数值和步骤。
+1. **一件事只写一处**。其它地方放链接，不复制数值和步骤。各类内容的唯一出处：
+
+   | 内容 | 出处 |
+   | --- | --- |
+   | 安装、命令行选项、常见问题、版本号规则、平台支持 | [README](../README.md) |
+   | 开发约束、踩坑经验、测试分层 | [AGENTS.md](../AGENTS.md) |
+   | 系统分层、补丁映射表、执行流程 | [架构](ARCHITECTURE.md) |
+   | 各功能的行为、实现、升级锚点、验收记录 | [各模块页](../README.md#模块文档) |
+   | 巡检、适配、门禁、发版 | 本页 |
+   | 历次版本的更新内容 | [GitHub Releases](https://github.com/Barometer-2002/t3code-enhancer/releases) |
+
 2. **版本号以代码为准**：工具版本看 `package.json`，T3 Code 基线看 `lib/version.cjs`。
 3. **改代码时同一提交内改文档**：
 
    | 改了什么 | 同步改 |
    | --- | --- |
    | 用户可见行为 | 对应模块行为和验收记录，涉及安装或快捷操作时同步 README |
-   | 补丁结构 / Marker | `ARCHITECTURE.md` 映射表、模块文档升级锚点 |
+   | 命令行选项或报错文案 | README 的命令行选项与常见问题 |
+   | 补丁结构 / Marker | `ARCHITECTURE.md` 映射表、模块文档的 Marker 与升级锚点 |
    | 主题 / UI 数值 | [主题模块](modules/theme.md#设计规范)偏差登记 |
-   | 基线版本 | README 徽章、版本、更新记录与 `AGENTS.md` |
+   | 基线版本 | README 徽章与版本说明、`AGENTS.md` |
    | 试配或发版踩坑 | 本页（流程类）或 `AGENTS.md`（代码类） |
 
 4. **清理过时内容**：过时内容直接删除或改写，历史靠 Git。不新建 `*_old`、`*_v2` 文档。
 5. **文档入口**保持 README、架构、各模块和维护升级。新增模块页时更新 README 索引。
-6. **临时性文档有终点**：候选记录随维护版本更新，发行历史由 Git 与发行说明保存。
+6. **临时性文档有终点**：发布候选记录在发版时删除，更新内容与验收范围写进 Release 说明。
 7. **版本支持**：只支持当前最新正式版，旧版本不保证，不支持 nightly。刷新基线时直接替换哈希，不累积旧值；比基线新的版本允许自动适配尝试，门禁失败即中止。
 8. **证据分级**：自动测试、隔离浏览器、实机窗口分开写，没验的写“待验”。
 
-## v0.2.5 本地发布候选
+## 功能动图录制
 
-适配基线为 T3 Code 0.1.15。上一版发行记录为 v0.2.4。
+在 Windows 上准备与当前基线一致的 T3 Code、Google Chrome 和 ffmpeg，从仓库执行：
 
-### 用户可见变化
-
-- 最终回复下方恢复整轮文件改动卡。展开后可以查看本轮净增删，点击文件可跳到该轮 Diff。
-- 在「已更改的文件」中点击文件名，可在文件正文位置查看 Diff；点击行尾徽标可定位第一处增删。两棵文件树继续保留，用户可切回普通预览。
-- ChatGPT App 主题的运行中与完成后工作耗时文字对齐下一行工具图标。
-
-整轮改动卡、文件 Diff 交互及其初始验收来自 main 的 19 项在制改动，完整保存在本地提交 `43d7089`。后续提交修复精简归档、补齐跨版本回归，并单独校正工作耗时标题的左缘。
-
-### 兼容性记录
-
-- Windows 0.1.15 原版双档经 `node scripts/adapt-probe.cjs` 探测，服务端 19 项、桌面端 2 项均为 `verified`。
-- 修复前，原版全量构建成功，Suite 17 的精简归档出现 `FileDiff ... found 0 across 140 candidates`。原版文件面板尚未引用此组件，按原始导入收集依赖会漏收它。
-- 测试夹具用补丁本身的语义指纹收录组件。Suite 17 将它改名为 `changeViewer-MUT99999.js`，验证未知文件名下的查找、实际构建与 ESM 链接。解析器排除导出不符的同文案 chunk，并在有效导出缺失或重复时报错。即使有效候选之一保留 `FileDiff-*` 前缀，重复匹配也会中止构建。合成版本号 0.1.99 仅用于压力测试。
-- 隔离浏览器覆盖单栏和分栏各 14 组主题与外观组合、整轮改动卡、徽标跳转与两棵文件树保留。工作中和工作完成的耗时标题与第一条工具图标的左缘差均为 0 px。
-
-### 验收与打包
-
-在干净的本地候选提交上运行以下命令。打包器生成 `dist/t3code-enhancer-v0.2.5.zip`，校验安装脚本权限、行尾并解压运行单元测试，输出包的 SHA-256。
-
-```sh
-node scripts/preflight.cjs --full --e2e --strict-clean --strict-markers
-node scripts/pack-release.cjs --write-notes --json
+```powershell
+node scripts/showcase/record.cjs
 ```
 
-### 已知问题与待验范围
+脚本只读本机归档与同版本原版备份，分别启动原版和 `full` 增强版的临时服务、项目、账号与浏览器配置。两边执行同一套操作，合成 `assets/showcase/` 下的七组 GIF：主题、输入框、统计、时间线、文件、工作区与隐私说明。演示账号、额度、回复和文件改动均由 `scripts/showcase/codex-fixture.cjs` 提供；不调用真实模型，不读写用户会话，速度值不可用作性能测试。
 
-- 编辑分组回退到检查点或工作区差异时，既有改动可能使行数统计偏差（验收表 C04）。
-- Windows 原生 Electron 窗口的耗时标题、整轮卡、字体、浮窗及托盘视觉验收待人工执行；本轮使用隔离浏览器，保留用户运行中的宿主。
-- Linux / macOS 覆盖合并归档构建与事务路径，原生窗口、平台签名和桌面集成仍需相应平台实机验证。
+浏览器与编码器不在默认位置时，用 `T3E_CHROME`、`T3E_ELECTRON`、`T3E_FFMPEG` 指定可执行文件。`--work <目录>` 保留原始帧；`--compose-only --work <目录>` 可用原始帧重新编码，`--only theme,composer` 只输出指定分组。默认成功后清理临时帧，失败时保留帧目录用于排查；每次结束都会关闭本轮启动的服务与浏览器。
 
-### 第一轮独立评审
-
-独立评审基线为 `e9ca2a8f92304ef4809828129e4f0dcab32a00c4`，适配 T3 Code 0.1.15。此轮受审 ZIP 的 SHA-256 为 `e39692fd069f4aa5dd7c452311b131fac13caef89ebeffa38f0623f09370b273`。
-
-| 评审 | 第一轮记录 | 修订与验收依据 |
-| --- | --- | --- |
-| 代码 | 独立运行 Suite 1–18，退出码为 0。实测保留原名的 FileDiff 与另一个同样有效的组件共存时，解析器仍选择原名组件。评审线程因连接中断，未提交最终评级。 | 阻断项。取消 FileDiff 的文件名前缀优先，要求所有语义候选中只有一个有效导出。Suite 17 增加原文件名与改名候选并存的回归断言。 |
-| QA | 独立副本首轮全量测试在 Suite 18 清理临时目录时遇到 Windows 系统资源错误。首次隔离 E2E 在构建阶段出现 `spawnSync UNKNOWN`。全量单独复跑退出码为 0，E2E 随后两轮均为 0。评审线程因连接中断，未提交最终评级。 | 完整门禁串行执行。保留 Suite 17、Suite 18 与真实前端 E2E 的退出结果，验证整轮改动卡、文件名打开 Diff、徽标定位和双树保留。 |
-| 发布 | 结论为小修。原候选可独立重打为逐字节一致的 ZIP，包内单测通过，Windows 原版双档 21 项补丁均为 `verified`。发布说明待随修订包生成。 | 主要项为补丁数统一为 21，macOS 独立模式额外的 1 项单列。次要项为用户更新日志补齐文件名和行尾徽标交互。以修订后的提交重打包，并记录文件数、字节数及 SHA-256。 |
-
-代码和 QA 的条目依据评审线程的执行记录。第一轮评级仅发布评审已出具。Windows 原生窗口视觉和 Linux/macOS 原生窗口、签名及桌面集成仍属实机验证范围。
-
-修订后已用本机 0.1.15 原版归档确认唯一导出可解析、零匹配和双匹配均报错。正常文件名和改名两种输入均通过补丁应用、注入作用域检查、ESM 语法及导出核对。最终提交的完整门禁日志和新版 ZIP 应与该提交的 SHA 一起记录。
-
-## 版本号与适配范围
-
-增强包采用 SemVer 2.0.0。版本来自 [package.json](../package.json)，由 [lib/version.cjs](../lib/version.cjs) 校验。T3 Code 适配基线单独记录，历史基线的兼容情况见对应发行说明。
-
-- `PATCH` 用于缺陷修复、样式与文档更新，以及常规 T3 Code 小版本适配。
-- `MINOR` 用于新增、重构功能模块或较大架构改动。
-- `MAJOR` 用于底层机制或 CLI、配置格式的不兼容变更。
-- `alpha`、`beta`、`preview`、`rc` 后缀用于公开预览。验证结束后转为正式版。已公开的标签与发行包保持原样。
-
-### 平台验证范围
-
-- Windows 官方桌面版的 `0.1.15` 原版双档构建与隔离浏览器已验证。
-- Linux x86_64 支持 AppImage、`.deb` 和解包版。`0.1.15` 已通过合并归档构建与事务测试，桌面实机测试来自早期版本。
-- macOS 在 Apple Silicon 上验证过 macOS 27 与 T3 Code `0.1.12` 的安装、启动、托盘、升级与卸载。`0.1.15` 已通过合并归档构建与事务测试，Intel Mac 待实测。
-
-## 历史更新记录
-
-- **`v0.2.4`** — 适配 T3 Code `0.1.15`：
-  - 统一弹层卡片样式，供应商可拖动排序，Ultracode 改为独立开关，顶部栏压缩，启动台改版；
-  - 刷新 19 项服务端/前端补丁与 2 项桌面主进程补丁的 `0.1.15` 基线哈希与语义指纹，不再保证旧版本；
-  - 适配 `gt-react` 编译态 i18n Hook、浮动面板属性转发、分包解析与 `issuePresentation` 合并 chunk；
-  - 修复时间线与侧栏注入函数的局部变量遮蔽，避免 `useI18n` 被同名局部变量覆盖；
-  - 修复侧栏「新聊天」图标在 `0.1.14` 结构下误匹配的问题，并保留宿主新增的「最近搜索」历史菜单；
-  - 新增「机器负载」三环卡片：CPU / 内存 / 磁盘与用量、上下文使用同一套环形图语言，压力升高变色、断连隐藏；
-  - 补齐 0.1.14 的 Ultracode 开关、共享额度池（`pool`）与 HTTP `quotaAccounts` 窗口；
-  - 主题字号改为跟随「设置 → 外观」的界面/代码字号滑块，清理小数 px 字号；侧栏草稿行、文件夹子行与折叠工具行空框按 0.1.14 新结构适配。
-- **`v0.2.2`** — 速度档位与安装恢复修复：
-  - **区分 Codex 速度档位（[#10](https://github.com/Barometer-2002/t3code-enhancer/issues/10)）**：模型与推理弹窗显示当前模型支持的 `Standard` / `Fast` / `Ultrafast`，可直接选择；Fast 使用实心单闪电，Ultrafast 使用紫色双闪电，弹窗提示与底栏模型按钮同步区分；只支持两档的模型继续显示两档。
-  - Windows 双档恢复按当前客户端版本筛选备份，发现版本冲突时停止。仅操作主题会保留补丁安装记录。
-  - Linux 和 macOS 会在归档之外保存模块方案，归档损坏后可按原选模块恢复。
-  - `repair --patch-only` 沿用已选模块和排除项。
-- **`v0.2.1`** — 缺陷修复与细节优化：
-  - **修复点击输入框 `+` 菜单报错（[#9](https://github.com/Barometer-2002/t3code-enhancer/issues/9)）**：修正 `usage-rings`（升级至 `V36`）对 `useStore` 的解析逻辑，直接对齐宿主 `ThreadRouteView` 读取 `canAttachEnvSelector` 所用的 `useAtomValue` Hook，避免误绑定 Zustand 两参函数导致 `TypeError: e.getState is not a function`；
-  - **修复高透明度主题下新建页托架透底重影**：调整 `new-chat-layout`（升级至 `V11`）与 `ChatGPT App` 主题中 `.t3e-nc-tray` 为零重叠齐平贴合输入框上沿（`margin: 0 var(--chat-composer-drawer-inset, 22px) 0`），彻底消除在 Ocean / Grove / Ember / Iris / T3 Chat 等玻璃透明输入框顶部透出 14px 托架底边的问题；
-  - **文件预览路径栏左对齐**：调整 `ChatGPT App` 主题中 `[data-file-breadcrumbs]` 外边距为 `margin-inline: 0 auto`，消除路径胶囊左侧大片留白并保持右侧操作按钮靠右；
-  - **新增 AI 一键安装与主题快速定制指南**：在教程中提供开箱即用的 AI 提示词，用户可直接交给 AI 完成环境引导，并基于 `themes/chatgpt-app.json` 快速生成独立可热切换的自定义配色与视觉主题；
-  - **补强门禁与回归测试**：新增提交前门禁/打包/发版脚手架（`preflight` / `release:pack` / `release:publish`）、GitHub Actions 跨平台 CI，以及针对 `+` 菜单展开、权限/模型弹窗、托架零透底与文件预览路径栏左对齐的单测与独立浏览器 E2E 回归校验。
-- **`v0.2.0`** — 正式转正发布（整合 `preview.1` / `preview.2` 与跨主题工作区布局修订）：
-  - **官方 `0.1.13` 全面适配**：全部 19+1 项补丁升级至 `verified` 并保留 `0.1.12` 双版本兼容；跨主题（T3 Chat / Grove / Ocean / Ember / Iris / ChatGPT App）工作区、新建页图标、侧栏搜索与新聊天按钮、右侧标签栏与自适应启动台、Windows WCO 标题栏避让、暗色 Diff 与额度圈主题强调色全链路对齐；
-  - **完整交互与隐私能力**：5 大模块 + 5 档预设、5 层全链路去遥测与三端后台系统托盘、三层主题架构、圆形 `+` 菜单与实时 `tok/s` 统计、同文件折叠与行内 Diff、三段文件侧栏、多浮窗与 `Alt+S` 主侧互换；
-  - **跨端与升级可靠性**：6 块零混淆外置 ESM 运行时、AST 跨版本语义适配引擎与四道门禁、Apple Silicon macOS 真机修复与 Linux 自定义 `T3CODE_HOME` 完善、`.t3code-enhancer-plan.json` 方案持久化（官方覆盖升级后裸跑 `repair` 自动无损恢复）、新增 `npm run test:e2e` 独立浏览器回归测试。
-  - *升级提示*：此前已安装 `v0.1.x`、`v0.2.0-preview.1` 或 `v0.2.0-preview.2` 的用户，退出 T3 Code（含托盘）后运行 `repair.cmd` 或 `node cli.cjs repair` 即可自动升级至 `v0.2.0`。
-- **`v0.2.0-preview.2`（历史预览归档）** — 首次完成 T3 Code `0.1.13` 适配、macOS Apple Silicon 修复与 `.t3code-enhancer-plan.json` 覆盖升级恢复。
-- **`v0.2.0-preview.1`（历史预览归档）** — 上线 5 大模块与 5 档预设、5 层去遥测、三端后台托盘、外置运行时架构与 18 组自动化验证。
-- **`v0.1.1`** — 新增 macOS 基础适配、思考深度最高档动效与窄输入栏布局修复。
-- **`v0.1.0`** — 首个公开版本，支持 T3 Code `0.1.11` 的 Windows 与 Linux AppImage。
+更新展示时逐组抽查关键帧、过渡帧与完整循环，确认菜单、标题和文件列表未被裁切、悬停卡片实际展开、生成过程可见，且没有真实主机名、用户目录、账号或令牌。README 的录制版本、图片说明和各模块的验收范围同步更新。原生 Electron 窗口、托盘、系统选择器及跨平台桌面行为另做实机验收，不从浏览器画面推断。

@@ -7,7 +7,7 @@
 **让 T3 Code 更接近 ChatGPT 桌面版**<br/>
 更顺眼的整体界面 · 更干净的隐私去遥测 · 后台系统托盘 · 更顺手的对话与多浮窗工作区
 
-<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.4-7c3aed?style=flat-square" alt="正式发行版 v0.2.4" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.15"><img src="https://img.shields.io/badge/T3_Code-0.1.15-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
+<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.5-7c3aed?style=flat-square" alt="正式发行版 v0.2.5" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.15"><img src="https://img.shields.io/badge/T3_Code-0.1.15-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
 
 **[⬇ 下载最新正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** · [实机演示](#实机演示) · [核心体验](#核心体验) · [快速开始](#快速开始) · [按需搭配](#按需搭配) · [AI 定制主题](#ai-一键安装与主题定制) · [文档导航](#文档导航)
 
@@ -17,36 +17,92 @@
 
 ## 实机演示
 
+T3 Code `0.1.15` 原版与增强版的前后对比。先看整体界面，展开下方条目查看具体操作；点击动图可打开原图。
+
+### 整体界面与双模主题
+
+明暗双模 ChatGPT App 风格、分级图标线宽（`1.35–1.65px`）、侧栏与新建页重构。[主题详情](docs/modules/theme.md)
+
+<p align="center">
+  <a href="assets/showcase/theme.gif"><img src="assets/showcase/theme.gif" alt="ChatGPT App 风格主题与整体界面展示" width="960" /></a>
+</p>
+
+<details>
+<summary><strong>输入框与模型</strong></summary>
+
+`+` 附件菜单、常驻权限、思考深度滑块与速度档位。[模块详情](docs/modules/usage-rings.md)
+
+<p align="center">
+  <a href="assets/showcase/composer.gif"><img src="assets/showcase/composer.gif" alt="输入框与模型面板增强展示" width="960" /></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>额度与实时统计</strong></summary>
+
+`5h/7d` 双环、上下文占用、流式 `tok/s`、悬停统计与机器负载三环。[模块详情](docs/modules/usage-rings.md)
+
+<p align="center">
+  <a href="assets/showcase/usage.gif"><img src="assets/showcase/usage.gif" alt="原版与增强版的额度、上下文和实时统计对比" width="960" /></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>时间线与行内 Diff</strong></summary>
+
+同文件折叠去重、红绿行内 Diff 与整轮文件改动卡。[时间线详情](docs/modules/timeline.md)
+
+<p align="center">
+  <a href="assets/showcase/chat.gif"><img src="assets/showcase/chat.gif" alt="对话时间线与 Diff 视图展示" width="960" /></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>文件侧栏与差异</strong></summary>
+
+所有更改、已更改的文件与所有文件分层；单击临时预览、双击保留，顶部可切换变更、渲染预览与源码。[模块详情](docs/modules/files-explorer.md)
+
+<p align="center">
+  <a href="assets/showcase/files.gif"><img src="assets/showcase/files.gif" alt="原版文件树与增强版三段文件栏对比" width="960" /></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>工作区与多浮窗</strong></summary>
+
+空白页单键启动、标签拖出浮窗与 `Alt+S` 左右互换。动图上下对照原版和增强版。[模块详情](docs/modules/floating-panels.md)
+
+<p align="center">
+  <a href="assets/showcase/workspace.gif"><img src="assets/showcase/workspace.gif" alt="工作区与浮窗增强展示" width="960" /></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>隐私状态说明</strong></summary>
+
+设置页直接说明增强版的遥测状态。[拦截范围与验证方式](docs/modules/privacy.md)
+
+<p align="center">
+  <a href="assets/showcase/privacy.gif"><img src="assets/showcase/privacy.gif" alt="原版与增强版设置页的数据说明对比" width="960" /></a>
+</p>
+
+</details>
+
+<details>
+<summary>录制环境与验收范围</summary>
+
+画面来自独立运行的真实 T3 前端，两边使用相同项目、操作和中文演示内容。账号、额度和模型回复由本地演示服务提供，`tok/s` 仅用于展示统计界面，不代表真实模型性能。
+
 开发者可在 Windows 上运行 `npm run test:e2e`，从本机原版归档构建独立测试实例，复查主题切换、启动台及浮窗交互。运行条件和截图方式见[浏览器测试说明](docs/ARCHITECTURE.md#独立浏览器测试windows)。
 
-以下动图录制于 T3 Code `0.1.12` 客户端（界面体验同样适配当前 `0.1.15`，点击图片可放大查看）：
+原生系统托盘的关闭、唤回与退出行为见[托盘模块](docs/modules/desktop-tray.md)。浏览器动图不涵盖原生桌面能力。重录命令与环境要求见[维护说明](docs/MAINTAINER_WORKFLOW.md#功能动图录制)。
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>整体界面重塑与双模主题</strong><br/>
-      <sub>明暗双模 ChatGPT App 风格、分级图标线宽（<code>1.35–1.65px</code>）与侧栏/新建页重构 · <a href="docs/modules/theme.md">详情</a></sub><br/><br/>
-      <img src="assets/showcase/theme.gif" alt="ChatGPT App 风格主题与整体界面展示" width="100%" />
-    </td>
-    <td width="50%" valign="top">
-      <strong>输入框、模型面板与双环额度</strong><br/>
-      <sub><code>+</code> 附件菜单、思考深度滑块、<code>5h/7d</code> 双环与实时 <code>tok/s</code> · <a href="docs/modules/usage-rings.md">详情</a></sub><br/><br/>
-      <img src="assets/showcase/composer.gif" alt="输入框与模型面板增强展示" width="100%" />
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>工作区启动台、多浮窗与左右互换</strong><br/>
-      <sub>空白页单键启动、标签拖出浮窗、<code>Alt+S</code> 左右互换 · <a href="docs/modules/floating-panels.md">详情</a></sub><br/><br/>
-      <img src="assets/showcase/workspace.gif" alt="工作区与浮窗增强展示" width="100%" />
-    </td>
-    <td width="50%" valign="top">
-      <strong>对话时间线、行内 Diff 与文件栏</strong><br/>
-      <sub>同文件折叠去重、红绿行内 Diff、三段变更文件视图 · <a href="docs/modules/timeline.md">详情</a></sub><br/><br/>
-      <img src="assets/showcase/chat.gif" alt="对话时间线与 Diff 视图展示" width="100%" />
-    </td>
-  </tr>
-</table>
+</details>
 
 ## 核心体验
 
@@ -127,14 +183,13 @@ node cli.cjs uninstall                                # 一键还原官方原版
 按需渐进阅读，从 3 分钟上手到安全审计各取所需：
 
 - **[安装与使用教程](#安装与使用教程)** — 分平台安装步骤、日常升级、修复与一键还原
-- **[功能详解](#模块文档)** — 整体界面重塑、后台系统托盘、全部功能亮点与快捷键速查
+- **[功能详解](#模块文档)** — 各模块的功能行为、实现结构、升级锚点与测试映射
 - **[功能验收表](docs/MAINTAINER_WORKFLOW.md#验收记录索引)** — 按实际操作列出功能、验证依据和待验场景
 - **[隐私与安全说明](docs/modules/privacy.md)** — 修改范围边界、5 层去遥测明细、明文代码审计与备份机制
-- **[CLI 命令参考](docs/MAINTAINER_WORKFLOW.md#高级命令行选项)** — 全部子命令、选项参数、自由搭配与测试命令速查
-- **[常见问题与排查](docs/MAINTAINER_WORKFLOW.md#安装与修复排查)** — 按现象直给解法（托盘、统计口径、升级兼容、反馈模板）
+- **[CLI 命令参考](#命令行选项)** — 全部子命令、选项参数与模块联动组
+- **[常见问题与排查](#常见问题)** — 按现象直给解法（托盘、统计口径、升级兼容）
 - **[设计规范](docs/modules/theme.md#设计规范)** — Codex 桌面版视觉基准、色阶/字号/间距/图标线宽与偏差登记
 - **[文档索引与维护规则](docs/MAINTAINER_WORKFLOW.md#文档维护)** — 全部文档的分工与更新约定
-- **[模块文档](#模块文档)** — 各模块的设计意图、实现结构、升级锚点与测试映射
 - **[升级适配规范](docs/MAINTAINER_WORKFLOW.md#上游升级适配)** — T3 Code 新版本适配的硬性流程与验收清单
 - **[架构蓝图](docs/ARCHITECTURE.md)** · **[开发者指南](AGENTS.md)** — 内部架构、补丁映射与维护约定
 
@@ -229,7 +284,7 @@ chmod +x install.sh
 ./install.sh
 ```
 
-若安装在自定义目录未能自动探测，可用 `--asar` 指定路径，详见 [CLI 参考](docs/MAINTAINER_WORKFLOW.md#高级命令行选项)。
+若安装在自定义目录未能自动探测，可用 `--asar` 指定路径，详见[命令行选项](#命令行选项)。
 
 #### macOS
 
@@ -271,6 +326,56 @@ node cli.cjs uninstall    # Windows 可以直接双击 uninstall.cmd
 - 只撤回代码补丁、**保留主题**：`node cli.cjs uninstall --keep-theme`
 - 还原后同时清理原版备份：`node cli.cjs uninstall --purge-backup`
 - Linux / macOS 一并删除独立配置目录：`node cli.cjs uninstall --purge-profile`
+
+### 常见问题
+
+| 现象 | 处理 |
+| --- | --- |
+| 窗口已经关了，仍提示请先关闭 T3 Code | 开着托盘时点 `×` 只是藏到后台，进程还占着文件。右键托盘（macOS 菜单栏）图标，选「退出 T3 Code」后重新运行 |
+| 想点 `×` 就直接退出 | 右键托盘图标，取消勾选「关闭窗口时最小化到托盘」，立即生效并记住。也可以安装时加 `--no-desktop-tray` |
+| T3 Code 官方更新后还能用吗 | 运行 `node cli.cjs status`。「已验证」和「跨版本自动适配」可以直接 `repair`，后者可先用 `node cli.cjs build ./t3-check.asar` 试构建。「不兼容」时安装会中止，可先用 `node cli.cjs install --theme-only` 只装主题，已保存的补丁方案会保留 |
+| 提示「已有 ASAR 维护命令持锁」 | 确认没有别的安装或修复进程在跑，删掉报错里列出的空锁目录（如 `.t3code-enhancer-asar.lock`），再运行 `repair` |
+| Windows 提示跳过了桌面端补丁 | `--asar` 只改指定的那个归档。去掉它重新运行，`server.asar` 和 `app.asar` 会自动成对处理 |
+| Windows 提示版本不一致 | 单个归档损坏时按可读归档的版本挑备份。两个归档版本不同或读不出时，先用同一版本的官方安装包恢复客户端 |
+| Linux AppImage 端口被占用 | 默认端口 `3774`，换一个启动：`T3CODE_PORT=3775 "${XDG_DATA_HOME:-$HOME/.local/share}/t3code-enhancer/launch.sh"` |
+| macOS 上不能用 `--asar` | 原地改包会破坏 `.app` 的签名。用 `--app` 生成独立副本 |
+| 旧版 AppImage 或 macOS 副本读不到安装方案 | 用 `repair --preset <id>` 或 `repair --packs <a,b,c>` 指定 |
+| 底栏 `tok/s` 怎么算，工具运行时为什么不归零 | 活跃输出的 Token 数除以活跃输出时长，不含首字等待和工具执行时间。工具停顿时保持当前均值 |
+| 统计卡的累计令牌或缓存命中率显示 `—` | 部分后端只上报上下文占用和上限，没有细分字段，工具不做估算 |
+| 提示 `--official` 样式可能不完整 | 它只装官方稳定层，增强组件会缺配套样式。建议只和 `theme-only` 或 `clean` 搭配 |
+
+### 命令行选项
+
+日常用交互菜单就够了。子命令有 `install`、`status`（无参默认）、`repair`、`uninstall`（别名 `restore`）、`build <输出.asar>`（在副本上试构建，不改当前安装）、`version`（`-v`）和 `help`（`-h`），`install`、`status`、`repair`、`uninstall`、`build` 前也可以加 `--`。
+
+<details>
+<summary>展开全部选项与联动组</summary>
+
+| 选项 | 适用命令 | 作用 |
+| --- | --- | --- |
+| `--interactive` | `install` | 打开交互选择菜单 |
+| `--preset <id>` | `install` / `repair` / `build` | 见[安装方案](#选择安装方案)，与 `--packs` 互斥 |
+| `--packs <a,b,c>` | `install` / `repair` / `build` | 从 `theme`、`privacy`、`composer`、`chat`、`workspace` 中选择，与 `--preset`、`--theme-only` 互斥 |
+| `--official` | `install` / `repair` | 主题只装 Layer 1 官方稳定层 |
+| `--theme-only` | `install` / `repair` / `uninstall` | 仅操作主题 |
+| `--patch-only` | `install` / `repair` | 仅操作代码补丁。`repair` 沿用原模块和排除项，可用 `--preset` 或 `--packs` 改选 |
+| `--no-<patch-id>` | `install` / `repair` / `build` | 排除指定补丁，例如 `--no-desktop-tray` |
+| `--asar <path>` | Windows / Linux 解包版 | 指定 `server.asar` 或 `app.asar`，等同环境变量 `T3CODE_ASAR` |
+| `--appimage <path>` | Linux | 指定官方 AppImage |
+| `--app <path>` | macOS | 指定官方 `.app`，默认 `/Applications/T3 Code (Beta).app` |
+| `--shared-data` | Linux / macOS | 与官方版共用 `~/.t3`，安装时启用 ChatGPT App 主题，卸载时恢复原主题。两版不要同时运行 |
+| `--keep-theme` | `uninstall` | 撤回代码补丁并保留主题 |
+| `--purge-backup` | `uninstall` | 还原后删除 `.before-t3code-enhancer` 备份 |
+| `--purge-profile` | Linux / macOS `uninstall` | 一并删除增强版的独立配置目录 |
+
+以下四组补丁联动，排除任一项就排除整组。其余补丁可以单独排除。
+
+- 隐私：`no-telemetry`、`no-telemetry-relay`、`no-telemetry-client`、`no-telemetry-ui`、`no-telemetry-desktop`
+- 时间线：`timeline-collapse`、`timeline-collapse-summary`
+- Diff：`inline-file-diff`、`inline-file-diff-side-reveal`、`inline-file-diff-quiet-review-toast`
+- 浮窗：`workspace-floating-panels`、`workspace-floating-tab-bar`、`workspace-floating-preview-toolbar`、`workspace-floating-preview-responsive`、`workspace-floating-mini-player`、`workspace-floating-preview-surface`
+
+</details>
 
 ### 问题反馈模板
 

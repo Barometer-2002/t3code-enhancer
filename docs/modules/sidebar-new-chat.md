@@ -1,6 +1,6 @@
 # 模块：侧栏搜索与新聊天入口（sidebar-new-chat）
 
-> [模块索引](../../README.md#文档导航) · [架构](../ARCHITECTURE.md)
+> [模块索引](../../README.md#模块文档) · [架构](../ARCHITECTURE.md)
 
 ## 1. 定位
 

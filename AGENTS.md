@@ -2,9 +2,9 @@
 
 本文件记录开发约束、代码机制与已验证的踩坑经验。
 
-- [README](README.md) 包含安装教程、CLI、排查与模块索引。
+- [README](README.md) 包含安装教程、命令行选项、常见问题与模块索引。
 - [架构](docs/ARCHITECTURE.md) 包含功能包、补丁映射与四条执行流程。
-- [主题模块](docs/modules/theme.md#设计规范) 包含 Codex 桌面基准和桌面渲染验收。改动具体模块前先读 [对应文档](README.md#文档导航)。
+- [主题模块](docs/modules/theme.md#设计规范) 包含 Codex 桌面基准和桌面渲染验收。改动具体模块前先读 [对应文档](README.md#模块文档)。
 - [维护与升级](docs/MAINTAINER_WORKFLOW.md) 包含上游适配、门禁和发布流程。上游发布新版后从 `node scripts/adapt-probe.cjs` 开始。
 
 ---

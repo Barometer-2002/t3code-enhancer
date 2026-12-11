@@ -92,6 +92,16 @@ async function run() {
     git("config", "core.autocrlf", "false");
     const branchLines = ["# Branch coverage", ...Array.from({ length: 8 }, (_, i) => `Unchanged line ${i + 1}`), "Previous branch text."];
     fs.writeFileSync(path.join(project, "branch-only.md"), branchLines.join("\n") + "\n");
+    fs.writeFileSync(path.join(project, "unchanged.md"), "# Unchanged preview\n\nThis file has no Git changes.\n");
+    fs.writeFileSync(path.join(project, "unchanged.ts"), "export const unchanged = true;\n");
+    fs.writeFileSync(path.join(project, "changed.gif"), Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64"));
+    for (const [name, contents] of Object.entries({
+      "deleted-worktree.md": "# Removed working file\nWorking deletion text.\n",
+      "emptied.md": "# Emptied file\nAll previous text removed.\n",
+      "deleted-index.md": "# Removed staged file\nStaged deletion text.\n",
+      "deleted-branch.md": "# Removed branch file\nCommitted deletion text.\n",
+      "deleted-empty.txt": "",
+    })) fs.writeFileSync(path.join(project, name), contents);
     git("add", ".");
     git("commit", "-qm", "init");
     git("switch", "-qc", "feature/e2e");
@@ -165,7 +175,7 @@ async function run() {
     await evaluate("document.querySelector('.t3e-new-chat-btn').click()");
     await until("new chat", () => evaluate("!!document.querySelector('.t3e-nc-hero-icon')"));
     try {
-      await checkWorkspace(evaluate, page);
+      await checkWorkspace(evaluate, page, project);
     } catch (error) {
       const state = await evaluate(`({
         model: document.querySelector('.t3e-model-trigger')?.textContent.trim(),
@@ -213,7 +223,7 @@ async function run() {
   }
 }
 
-async function checkWorkspace(evaluate, page) {
+async function checkWorkspace(evaluate, page, project) {
   const ids = [null, "t3-chat", "grove", "ocean", "ember", "iris", "chatgpt-app"];
   const rect = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().toJSON()`);
   const exists = selector => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
@@ -222,10 +232,10 @@ async function checkWorkspace(evaluate, page) {
       await page("Input.dispatchKeyEvent", { type, key: name, code, windowsVirtualKeyCode: virtualKey, modifiers });
     }
   };
-  const clickAt = async point => {
+  const clickAt = async (point, clickCount = 1) => {
     await page("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
     for (const type of ["mousePressed", "mouseReleased"]) {
-      await page("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+      await page("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount });
     }
   };
   async function click(selector, { scroll = false } = {}) {
@@ -381,9 +391,9 @@ async function checkWorkspace(evaluate, page) {
   assert(filesCardInfo.found && !filesCardInfo.disabled, "Missing/disabled Files launcher card: " + JSON.stringify(filesCardInfo));
   await until("file browser panel", () => evaluate("!!document.querySelector('[data-file-browser-panel]') || !!document.querySelector('[data-file-breadcrumbs]')"));
   // Drafts lack a threadRef. Exercise their full-file tree here and the changed-file tree after the fixture turn.
-  const findSampleBox = () => evaluate(`(() => {
+  const findFileBox = name => evaluate(`(() => {
     const walk = (root) => {
-      const hit = root.querySelector('[role="treeitem"][data-item-path*="sample-e2e.txt"]');
+      const hit = root.querySelector(${JSON.stringify('[role="treeitem"][data-item-path$=')} + JSON.stringify(${JSON.stringify(name)}) + ']');
       if (hit) return hit;
       for (const el of root.querySelectorAll("*")) {
         if (el.shadowRoot) {
@@ -401,7 +411,7 @@ async function checkWorkspace(evaluate, page) {
   })()`);
   if (!await evaluate("!!document.querySelector('[data-file-breadcrumbs]')")) {
     let pt = null;
-    await until("file tree item", async () => { pt = await findSampleBox(); return !!pt; });
+    await until("file tree item", async () => { pt = await findFileBox("sample-e2e.txt"); return !!pt; });
     for (const type of ["mousePressed", "mouseReleased"]) {
       await page("Input.dispatchMouseEvent", { type, ...pt, button: "left", clickCount: 1 });
     }
@@ -618,7 +628,7 @@ async function checkWorkspace(evaluate, page) {
     ["sample-e2e.txt", false],
   ]);
   await capture("workspace-branch-and-working-tree");
-  async function clickChangedFile(name, target) {
+  async function clickChangedFile(name, target, doubleClick = false) {
     const point = await evaluate(`(() => {
       const row = Array.from(document.querySelectorAll('.t3e-fe-file-row')).find(el =>
         el.getClientRects().length && el.querySelector('.t3e-fe-file-name').textContent === ${JSON.stringify(name)});
@@ -631,7 +641,14 @@ async function checkWorkspace(evaluate, page) {
     })()`);
     assert(point.hit, "Changed-file control not clickable: " + JSON.stringify({ name, target, ...point }));
     await clickAt(point);
+    if (doubleClick) await clickAt(point, 2);
   }
+  const readFileTabs = () => evaluate(`(() => {
+    const entry = Object.entries(localStorage).find(([key]) => key.startsWith('t3code:right-panel-state:'));
+    const state = JSON.parse(entry[1]).state.byThreadKey;
+    const threadId = location.pathname.split('/').at(-1);
+    return Object.entries(state).find(([key]) => key.endsWith(':' + threadId))[1].surfaces.filter(surface => surface.kind === 'file');
+  })()`);
   const readFileDiff = `(() => {
     const panel = document.querySelector('[data-t3e-file-diff="branch-only.md"]');
     const viewport = panel?.querySelector('[data-t3e-file-diff-scroll]');
@@ -653,12 +670,21 @@ async function checkWorkspace(evaluate, page) {
         .filter(el => el.getClientRects().length).length,
     };
   })()`;
+  await clickChangedFile("new-feature.ts", ".t3e-fe-file-main");
+  await until("source-only diff mode", () => exists('[data-t3e-file-diff="new-feature.ts"]'));
+  const firstTabs = await readFileTabs();
+  assert.equal(firstTabs.find(tab => tab.relativePath === "new-feature.ts").tabMode, "preview");
+  assert(!await exists('[data-t3e-file-view="preview"]'), "A plain code file must not offer rendered preview");
   await clickChangedFile("branch-only.md", ".t3e-fe-file-main");
   await until("branch diff in Files with both trees", async () => {
     const diff = await evaluate(readFileDiff);
     return diff?.branch && diff.trees === 2 && diff.added.includes("Committed on the feature branch")
       && diff.removed.includes("Previous branch text") && diff.offset > 10 && diff.scrollTop === 0;
   });
+  const branchTabs = await readFileTabs();
+  assert.equal(branchTabs.length, firstTabs.length, "Single clicks must reuse the temporary file tab");
+  assert(!branchTabs.some(tab => tab.relativePath === "new-feature.ts"));
+  assert.equal(branchTabs.find(tab => tab.relativePath === "branch-only.md").tabMode, "preview");
   const initialDiff = await evaluate(readFileDiff);
   const preScrollTop = Math.min(initialDiff.maxScrollTop, Math.ceil(initialDiff.offset + initialDiff.lineHeight + 24));
   assert(preScrollTop > initialDiff.offset + initialDiff.lineHeight, "Fixture must allow scrolling past the first changed line");
@@ -680,11 +706,62 @@ async function checkWorkspace(evaluate, page) {
   });
   console.log("Files badge revealed the first changed line with both trees preserved");
   await capture("workspace-file-branch-diff");
-  await click('[data-t3e-file-diff] button');
-  await until("normal file preview restores both trees", () => evaluate(`(() => {
-    return !document.querySelector('[data-t3e-file-diff]') &&
-      document.querySelectorAll('[data-file-browser-panel] .t3e-fe-sec-hdr[aria-expanded="true"]').length === 2;
-  })()`));
+  const tabsBeforeModes = await readFileTabs();
+  for (const mode of ["preview", "source", "diff", "preview", "diff"]) {
+    await click('[data-t3e-file-view=' + JSON.stringify(mode) + ']');
+    await until("file view mode " + mode, () => evaluate(`(() => {
+      if (document.querySelector('[data-t3e-file-view-mode]')?.dataset.t3eFileViewMode !== ${JSON.stringify(mode)}) return false;
+      if (document.querySelectorAll('[data-file-browser-panel] .t3e-fe-sec-hdr[aria-expanded="true"]').length !== 2) return false;
+      if (${JSON.stringify(mode)} === 'diff') return !!document.querySelector('[data-t3e-file-diff]');
+      if (document.querySelector('[data-t3e-file-diff]')) return false;
+      if (${JSON.stringify(mode)} === 'preview') return Array.from(document.querySelectorAll('h1')).some(el => el.textContent === 'Branch coverage');
+      const editor = document.querySelector('[data-file-content-focus]')?.parentElement;
+      const deepText = node => !node || node.nodeName === 'STYLE' ? '' :
+        (node.shadowRoot ? deepText(node.shadowRoot) : '') +
+        (node.nodeType === 3 ? node.textContent : Array.from(node.childNodes, deepText).join(''));
+      return deepText(editor).includes('# Branch coverage') && !editor?.querySelector('h1');
+    })()`));
+    assert.deepEqual(await readFileTabs(), tabsBeforeModes, "View switching must not pin, reopen, or replace the file tab");
+    await capture("workspace-file-" + mode);
+  }
+  await clickChangedFile("branch-only.md", ".t3e-fe-file-main", true);
+  await until("double click pins the current file", async () =>
+    (await readFileTabs()).find(tab => tab.relativePath === "branch-only.md")?.tabMode !== "preview");
+  assert(await exists('[data-t3e-file-diff="branch-only.md"]'), "Pinning must preserve comparison mode");
+  await clickChangedFile("new-feature.ts", ".t3e-fe-file-main");
+  const pinnedTabs = await readFileTabs();
+  assert.equal(pinnedTabs.length, tabsBeforeModes.length + 1, "A new preview must preserve the pinned file");
+  assert.equal(pinnedTabs.find(tab => tab.relativePath === "new-feature.ts").tabMode, "preview");
+  assert.notEqual(pinnedTabs.find(tab => tab.relativePath === "branch-only.md").tabMode, "preview");
+  console.log("Changed files reuse preview tabs, pin on double-click and switch changes/rendered/source without reopening");
+  // A previous source selection must not make the next unchanged Markdown open
+  // as source. Within one open request, however, a manual source choice sticks.
+  await clickChangedFile("branch-only.md", ".t3e-fe-file-main");
+  await until("changed Markdown controls before ordinary preview", () => exists('[data-t3e-file-view="source"]'));
+  await click('[data-t3e-file-view="source"]');
+  async function openOrdinaryFile(name) {
+    let point;
+    await until("ordinary file " + name, async () => { point = await findFileBox(name); return !!point; });
+    await clickAt(point);
+  }
+  const renderedUnchanged = () => evaluate(`Array.from(document.querySelectorAll('h1')).some(el=>el.textContent==='Unchanged preview')`);
+  await openOrdinaryFile("unchanged.md");
+  await until("unchanged Markdown defaults to rendered preview", renderedUnchanged);
+  assert(!await exists('[data-t3e-file-diff]'));
+  assert(!await exists('[data-t3e-file-view="diff"]'), "Unchanged files must not show an empty Changes mode");
+  const sourceToggle = 'button[aria-label="Show markdown source"], button[title="Show markdown source"]';
+  await until("native Markdown source toggle", () => exists(sourceToggle));
+  await click(sourceToggle);
+  await until("manual source mode is retained", async () => !await renderedUnchanged() &&
+    await exists('button[aria-label="Show rendered markdown"], button[title="Show rendered markdown"]'));
+  await openOrdinaryFile("unchanged.ts");
+  await until("unchanged code preview", () => evaluate(`document.querySelector('[data-file-breadcrumbs]')?.textContent.includes('unchanged.ts')`));
+  assert(!await exists('[data-t3e-file-diff]'));
+  await openOrdinaryFile("unchanged.md");
+  await until("new unchanged file request defaults to rendered preview again", renderedUnchanged);
+  assert.equal((await readFileTabs()).filter(tab=>tab.tabMode==='preview').length, 1);
+  await capture("workspace-unchanged-default-preview");
+  console.log("Unchanged Markdown defaults to rendered preview, manual source stays selected, and ordinary files reuse the preview tab");
   await click('.t3e-fe-all-changes-btn');
   const diffScope = '[aria-label^="Diff scope: "]';
   await until("All changes opens the separate Changes panel", async () => await exists(diffScope) &&
@@ -709,6 +786,84 @@ async function checkWorkspace(evaluate, page) {
     return ['main', 'branch-only.md', '+84', '-2'].every(value => text.includes(value));
   })()`));
   console.log("Three speed tiers, keyboard attachment, repeated-file grouping and in-place file diff and reveal passed");
+
+  // Binary content and a pure Markdown rename have Git changes but no text
+  // hunks. Both default to their native preview without losing Changes access.
+  const changedGif = fs.readFileSync(path.join(project, "changed.gif"));
+  changedGif[13] = 128;
+  fs.writeFileSync(path.join(project, "changed.gif"), changedGif);
+  execFileSync("git", ["mv", "--", "unchanged.md", "renamed.md"], { cwd: project });
+  await click('.t3e-new-tab-add');
+  await until("files launcher for non-text changes", () => exists('.t3e-launcher-card'));
+  await evaluate("document.activeElement?.blur()");
+  await key("f", "KeyF", 70);
+  await until("workspace refresh for non-text changes", () => exists('[aria-label="Refresh workspace files"]'));
+  await click('[aria-label="Refresh workspace files"]');
+  await until("binary and renamed Markdown in changed files", () => evaluate(`['changed.gif','renamed.md'].every(name=>Array.from(document.querySelectorAll('.t3e-fe-file-name')).some(el=>el.textContent===name))`));
+  const gifPreview = () => evaluate(`(() => {
+    const body=document.querySelector('[data-right-panel-tabbar]')?.closest('[data-preview-panel-mode]');
+    return document.querySelector('[data-file-breadcrumbs]')?.textContent.includes('changed.gif') &&
+      document.querySelector('[data-t3e-file-view-mode]')?.dataset.t3eFileViewMode==='preview' &&
+      Array.from(body?.querySelectorAll('img')??[]).some(img=>img.complete&&img.naturalWidth===1&&img.getClientRects().length>0);
+  })()`);
+  await clickChangedFile("changed.gif", ".t3e-fe-file-main");
+  await until("changed GIF defaults to its loaded image preview", gifPreview);
+  const gifTabs = await readFileTabs();
+  assert(!await exists('[data-t3e-file-view="source"]'), "A binary image must not offer unusable source mode");
+  await click('[data-t3e-file-view="diff"]');
+  await until("manual binary Changes view stays selected", () => evaluate(`document.querySelector('[data-t3e-file-diff="changed.gif"] [role="status"]')?.textContent.includes('no text diff')`));
+  await click('[data-t3e-file-view="preview"]');
+  await until("binary preview can be restored", gifPreview);
+  assert.deepEqual(await readFileTabs(), gifTabs, "Binary view switching must preserve the current preview tab");
+  await capture("workspace-changed-gif-default-preview");
+  await clickChangedFile("renamed.md", ".t3e-fe-file-main");
+  await until("Markdown without text hunks defaults to rendered preview", async () => await renderedUnchanged() &&
+    await exists('[data-t3e-file-view="preview"][aria-pressed="true"]'));
+  assert(!await exists('[data-t3e-file-diff]'));
+  assert(await exists('[data-t3e-file-view="diff"]'), "A Markdown rename remains a Git change");
+  await capture("workspace-renamed-markdown-default-preview");
+  console.log("Changed GIF and Markdown without text hunks default to preview, preserving Changes and the temporary tab");
+
+  // Deleted paths no longer exist on disk. They must still show the old content
+  // from Git, including staged and committed removals and a deletion with 0 lines.
+  const git = (...args) => execFileSync("git", args, { cwd: project });
+  git("rm", "--", "deleted-branch.md");
+  git("commit", "-qm", "Committed deletion fixture");
+  git("rm", "--", "deleted-index.md");
+  fs.unlinkSync(path.join(project, "deleted-worktree.md"));
+  fs.unlinkSync(path.join(project, "deleted-empty.txt"));
+  fs.writeFileSync(path.join(project, "emptied.md"), "");
+  await click('.t3e-new-tab-add');
+  await until("files launcher for deletions", () => exists('.t3e-launcher-card'));
+  await evaluate("document.activeElement?.blur()");
+  await key("f", "KeyF", 70);
+  await until("workspace refresh control for deletions", () => exists('[aria-label="Refresh workspace files"]'));
+  await click('[aria-label="Refresh workspace files"]');
+  await until("deleted and emptied files in the changes tree", () => evaluate(`['deleted-worktree.md','deleted-index.md','deleted-branch.md','deleted-empty.txt','emptied.md'].every(name=>Array.from(document.querySelectorAll('.t3e-fe-file-name')).some(el=>el.textContent===name))`));
+  for (const [name, oldText] of [
+    ["deleted-worktree.md", "Working deletion text."],
+    ["deleted-index.md", "Staged deletion text."],
+    ["deleted-branch.md", "Committed deletion text."],
+    ["emptied.md", "All previous text removed."],
+    ["deleted-empty.txt", null],
+  ]) {
+    await clickChangedFile(name, '.t3e-fe-file-main');
+    await until("deleted-file diff " + name, () => evaluate(`(() => {
+      const panel=document.querySelector('[data-t3e-file-diff='+${JSON.stringify(JSON.stringify(name))}+']');
+      if(!panel||!panel.getClientRects().length||getComputedStyle(panel).display==='none')return false;
+      const walk=node=>!node||node.nodeName==='STYLE'?'':(node.shadowRoot?walk(node.shadowRoot):'')+(node.nodeType===3?node.textContent:Array.from(node.childNodes,walk).join(''));
+      if(${JSON.stringify(oldText)}===null)return /File deleted\. No text content|文件已删除，没有可显示的文本内容/i.test(walk(panel));
+      const shadows=Array.from(panel.querySelectorAll('*')).flatMap(el=>el.shadowRoot?[el.shadowRoot]:[]);
+      return shadows.some(root=>Array.from(root.querySelectorAll('[data-line-type="change-deletion"]')).some(line=>line.textContent.includes(${JSON.stringify(oldText)})));
+    })()`));
+    const deleted = name !== "emptied.md";
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll('.t3e-fe-file-name')).find(el=>el.textContent===${JSON.stringify(name)}).classList.contains('is-del')`), deleted);
+    assert.equal(await exists('[data-t3e-file-deleted]'), deleted);
+    assert.equal(await exists('[data-t3e-file-view="source"]'), !deleted, "Only an existing file may switch to working-tree source");
+    assert.equal(await exists('[data-t3e-file-view="preview"]'), !deleted, "Deleted Markdown must not offer a broken rendered preview");
+    await capture('workspace-deletion-' + name.replace(/\W/g,'-'));
+  }
+  console.log("Working, staged and branch file deletions, emptied contents and an empty deleted file remain visible");
 }
 
 run().catch(error => { console.error(error.message); process.exitCode = 1; });
