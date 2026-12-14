@@ -8,7 +8,7 @@
 
 - 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V43`）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（约 5,000 行，零 `import`）
-- 目标 chunk：`apps/server/dist/client/assets/ThreadRouteView-*.js`
+- 目标 chunk：`apps/server/dist/client/assets/ChatView-*.js`
 - 归属 Pack：`composer`
 
 ## 2. 用户可见行为

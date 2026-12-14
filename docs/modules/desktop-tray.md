@@ -6,7 +6,7 @@
 
 把 T3 Code 关闭主窗口的行为改为“隐藏到系统托盘”，让长任务、终端、本地服务继续运行；通过托盘菜单随时唤回、切换关闭行为或彻底退出。
 
-- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V3`）
+- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V4`）
 - 目标：`apps/desktop/dist-electron/main.cjs`（`DESKTOP_MAIN` 语义指纹）
 - 归属 Pack：`workspace`（可用 `--no-desktop-tray` 单项排除）
 
@@ -56,7 +56,7 @@
 
 - **幂等**：托盘创建用 `t3HasLiveTray()` 防重复；网络拦截用 `Symbol.for(...)` 防重复注入。
 - **可退出**：任何关闭路径（菜单退出、更新退出、系统退出）都必须先 `t3BeginTrayQuit()`，否则 `close` 会被再次拦截，导致无法退出。
-- **不阻塞关闭**：`close` 事件里只做 `preventDefault` + `hide`，不执行异步长任务；边界持久化仍走 `flushBoundsPersist`。
+- **不阻塞关闭**：`close` 事件里只做 `preventDefault` + `hide`，不执行异步长任务；窗口关闭事件内边界持久化走 `flushBoundsPersist`，托盘菜单隐藏回调（位于外层 `DesktopWindow` 作用域）走外层 `flushMainWindowBounds`。
 - **失败降级**：托盘创建失败（图标缺失/权限）设置 `T3TrayState.failed`，之后不再重试，窗口恢复为直接关闭。
 - **平台差异**：macOS 全屏必须先 `setFullScreen(false)` 并等待 `leave-full-screen`；Linux 图标需要缩放。
 

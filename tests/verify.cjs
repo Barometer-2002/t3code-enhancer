@@ -3815,6 +3815,16 @@ function verifyDesktopTray(desktopAsar) {
   assert(mainCode.includes("if (t3ShouldHideToTrayOnClose(window))"), "DesktopWindow close handler must support hide-to-tray");
   assert(mainCode.includes("t3EnsureTray();"), "DesktopApplicationMenu must initialize system tray after ready");
   assert(mainCode.includes("t3BeginTrayQuit();\n\t\t\tt3DisposeTray();"), "DesktopLifecycle must dispose tray on quit");
+  const hooksIdx = mainCode.indexOf("\tt3RegisterTrayHooks({");
+  assert(hooksIdx >= 0, "Missing outer-scope t3RegisterTrayHooks call in main.cjs");
+  const flushHookMatch = mainCode.slice(hooksIdx, hooksIdx + 600).match(/flushBounds:\s*\(\)\s*=>\s*runFork\(([A-Za-z_$][\w$]*)\)/);
+  assert(flushHookMatch, "Missing flushBounds hook binding in t3RegisterTrayHooks");
+  const flushIdent = flushHookMatch[1];
+  const outerSlice = mainCode.slice(Math.max(0, hooksIdx - 40000), hooksIdx);
+  assert(
+    new RegExp(`\\n\\t(?:let|const|var)\\s+${flushIdent}\\b`).test(outerSlice),
+    `t3RegisterTrayHooks flushBounds references "${flushIdent}", which is not declared in the outer DesktopWindow scope`
+  );
 
   const idx = mainCode.indexOf(`/* ${desktopTray.marker} */`);
   assert(idx >= 0, "Missing injected tray runtime helpers");

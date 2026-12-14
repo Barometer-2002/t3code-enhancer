@@ -77,7 +77,7 @@ flowchart TD
 
 ---
 
-## 2. 21+1 原子补丁 × 目标文件 × 外置运行时全景映射表
+## 2. 22+1 原子补丁 × 目标文件 × 外置运行时全景映射表
 
 按 `ALL_PATCHES` 注册及同文件叠加执行顺序排列：
 
@@ -104,7 +104,7 @@ flowchart TD
 | 19 | `workspace-floating-mini-player` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ThreadPreviewMiniPlayer-*.js` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | — |
 | 20 | `workspace-floating-preview-surface` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerBrowserSurface-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `floating-panels-ui.mjs` |
 | 21 | `workspace-floating-preview-store` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerUpdateAction-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | — |
-| 22 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V3` | — |
+| 22 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V4` | — |
 | 23 | `macos-user-data` | macOS 独立模式 | — | `apps/desktop/dist-electron/main.cjs` | `"t3code-enhancer-profile/electron"` | — |
 
 ### 同文件多补丁叠加顺序（极其关键）
@@ -112,7 +112,7 @@ flowchart TD
 修改下列 4 个共享宿主文件时，前序补丁的输出就是后序补丁的输入：
 
 1. **`ReadOnlyThreadTimeline-*.js`**：`timeline-collapse` → `inline-file-diff`
-2. **`ThreadRouteView-*.js`**：`usage-rings` → `new-chat-layout`（按 `ctx.isEnabled("usage-rings")` 决定是否保留右侧权限入口）→ `workspace-floating-panels`
+2. **`ChatView-*.js`**：`usage-rings` → `new-chat-layout`（按 `ctx.isEnabled("usage-rings")` 决定是否保留右侧权限入口）→ `workspace-floating-panels`
 3. **`main-*.js`**：`sidebar-new-chat` → `workspace-floating-preview-responsive`
 4. **`apps/desktop/dist-electron/main.cjs`**：`no-telemetry-desktop` → `desktop-tray` → `macos-user-data`（仅 macOS 独立配置）
 
