@@ -10,12 +10,13 @@
 
 | 补丁 | Marker | 目标 |
 | --- | --- | --- |
-| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V35` | `ThreadRouteView-*.js` |
-| `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `PanelLayoutControls-*.js`（0.1.15 为 `rightPanelShortcuts-*.js`） |
+| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V36` | `ChatView-*.js` |
+| `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `RightPanelTabs-*.js` |
 | `workspace-floating-preview-toolbar` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | `PreviewPanel-*.js` |
-| `workspace-floating-preview-responsive` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V2` | `main-*.js` |
-| `workspace-floating-mini-player` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | `ThreadPreviewMiniPlayer-*.js`（0.1.14 为 `ThreadRouteView-*.js`） |
-| `workspace-floating-preview-surface` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V1` | `ServerBrowserSurface-*.js`（0.1.14 为 `ThreadRouteView-*.js`） |
+| `workspace-floating-preview-responsive` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V3` | `main-*.js` |
+| `workspace-floating-mini-player` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | `ThreadPreviewMiniPlayer-*.js` |
+| `workspace-floating-preview-surface` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `ServerBrowserSurface-*.js` |
+| `workspace-floating-preview-store` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | `ServerUpdateAction-*.js` |
 
 0.1.15 把迷你预览窗和内置浏览器画面从对话页拆成了独立 chunk，后两个子补丁按代码特征定位这两处。0.1.14 的合并布局走同一条代码路径，尚未用真实 0.1.14 安装包复测。
 

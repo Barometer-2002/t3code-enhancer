@@ -337,6 +337,17 @@ async function checkWorkspace(evaluate, page, project) {
     console.log(layout + ": 14 theme/appearance combinations passed");
   }
   await matrix("single");
+  // The tray reuses the host project dropdown: it must open from the pill, list the project and close again.
+  await click(".t3e-nc-tray [data-draft-project-trigger]");
+  await until("project dropdown", () => evaluate(`(() => {
+    const popup = Array.from(document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"]'))
+      .find(el => el.getBoundingClientRect().height > 0);
+    return !!popup && popup.textContent.includes("project");
+  })()`));
+  await capture("new-chat-project-dropdown");
+  for (const type of ["keyDown", "keyUp"]) await page("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await until("project dropdown closed", () => evaluate(`!Array.from(document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"]'))
+    .some(el => el.getBoundingClientRect().height > 0)`));
   // Regression #9: clicking '+' attachment menu and permissions button on /draft must open cleanly with zero runtime errors
   await dismissProviderWarning();
   await theme("chatgpt-app", "light");
