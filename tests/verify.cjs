@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { runInNewContext, createContext, runInContext } = require("node:vm");
 
 const { readAsar, readEntryBuffer, findUniqueEntry, getAsarAppVersion, writePatchedAsar, validateScriptSyntax, digest } = require("../lib/asar.cjs");
@@ -5173,6 +5173,15 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert.throws(() => buildPatchedArchive(brokenApply.asar, brokenApply.patches, brokenOut), /Could not find target snippet/);
     assert(!fs.existsSync(brokenOut));
     assert.throws(() => resolvePristineBaseline(mismatchPaths(brokenApply.path, absent)), /未识别的版本内容/);
+    // adapt-probe must still report every patch, fail closed and exit 2 when one patch cannot follow the build.
+    const probeRun = spawnSync(process.execPath, [path.join(__dirname, "..", "scripts", "adapt-probe.cjs"), "--asar", brokenApply.path], { encoding: "utf8" });
+    assert.equal(probeRun.status, 2, probeRun.stderr);
+    const probeReport = JSON.parse(probeRun.stdout);
+    assert.equal(probeReport.verdict, "needs-fix");
+    assert.deepEqual(probeReport.failed, ["desktop-tray"]);
+    const probed = new Map(probeReport.archives[0].patches.map((entry) => [entry.id, entry]));
+    assert.match(probed.get("desktop-tray").error, /Could not find target snippet/);
+    assert.equal(probed.get("no-telemetry-desktop").status, "auto-adapted");
 
     // Every shipped patch must be able to follow a new T3 Code build (semantic targetSpec instead of a pinned hash).
     assert.deepEqual([...hashOnlyPatchIds], [], "These patches still pin one build hash (no targetSpec) and cannot auto-adapt to a new T3 Code version");

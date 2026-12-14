@@ -59,7 +59,7 @@
 
 ### 3.1 补丁注入点
 
-`usage-rings.cjs` 在 `ThreadRouteView` 中找到并替换以下宿主结构：
+`usage-rings.cjs` 在 `ChatView` 中找到并替换以下宿主结构：
 
 1. **详情面板**：含 `thread-details-usage-heading` / `thread-details-context-heading` 的两个组件，替换为 `T3DetailsUsageRingsMemo` / `T3DetailsContextRingMemo`。
 2. **输入框底栏**：含 `onModelPickerOpenChange` + `providerInstanceEntries` 的 resting strip，替换为 `T3UnifiedModelControlsMemo` + 原有控件（过滤掉原生 `mode` / `permissions`，避免重复）。
@@ -82,7 +82,7 @@
 
 这是本模块最重要的架构约束：
 
-- `ThreadRouteView` 主视图订阅的是 `quietThreadAtom(ref)`，该 atom 会剥离流式项的 `text` / `updatedAt`，并在流式期间抑制重渲染。**禁止把主视图改成订阅 `threadAtom`**。
+- `ChatView` 主视图订阅的是 `quietThreadAtom(ref)`，该 atom 会剥离流式项的 `text` / `updatedAt`，并在流式期间抑制重渲染。**禁止把主视图改成订阅 `threadAtom`**。
 - `T3RingsCtxProvider` 内部单独用 `atomRegistry.subscribe(threadAtoms.threadAtom(threadRef), cb, { immediate: true })` 订阅未剥离投影。
 - 采样器用 `useState(() => ({ ... }))` 持有（`tests/verify.cjs` 的 React mock 中 `useRef` 不跨渲染持久）。
 - 统计间隔 `T3_SPEED_STAT_INTERVAL_MS = 1000ms`；暂停判定 `T3_SPEED_PAUSE_GAP_MS = 2500ms`；空闲阈值 `T3_SPEED_IDLE_THRESHOLD_MS = 1800ms`；首帧 `250ms`。
@@ -113,7 +113,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 
 ## 5. 升级锚点
 
-- 目标 chunk：`THREAD_ROUTE` 语义指纹（`ThreadRouteView` + `data-chat-composer-form` + 模型选择结构）。
+- 目标 chunk：`THREAD_ROUTE` 语义指纹（`ChatView-*.js`：`data-chat-composer-form` + 模型选择结构）。
 - 关键锚点：`thread-details-usage-heading`、`thread-details-context-heading`、`onModelPickerOpenChange`、`providerInstanceEntries`、`data-chat-composer-form`、`usage:{providerInstanceId:...}`。
 - 跨 chunk 依赖：`utils`、`entities`、`queries`、`runtime`、`useSettings`、`useNowMinute`、`UsageLimits`、`timestampFormat`、`popover`、`rightPanelStore`、`pullRequests` 等。
 - 失效时优先修语义谓词与 `targetSpec.includes`，不要改回硬编码导出别名。
@@ -132,7 +132,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 - 统计只面向“模型解码速度”，不把工具等待算进去；不要为了数字好看改口径。
 - `+` 菜单的上下文类型依赖宿主能力（如 `canAttachEnvSelector`），缺失时对应项应禁用/隐藏，而不是报错。
 - 额度字段缺失是正常现象（部分 provider 不上报细分），显示 `—`，禁止用上下文大小冒充累计消耗。
-- 补丁与 `new-chat-layout`、`workspace-floating-panels` 共同作用于 `ThreadRouteView`；修改注入顺序或 memo 槽位时必须三模块联测。
+- 补丁与 `new-chat-layout`、`workspace-floating-panels` 共同作用于 `ChatView`；修改注入顺序或 memo 槽位时必须三模块联测。
 
 ## 验收记录
 
@@ -140,22 +140,22 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 
 | 编号 | 入口 | 验收行为 | 覆盖 |
 | --- | --- | --- | --- |
-| B01 | 输入框 `+` | 展开菜单、Esc 关闭；浅色和深玻璃主题均可点 | E2E |
+| B01 | 输入框 `+` | 展开菜单、Esc 关闭；浅色和深玻璃主题均可点 | E2E；0.1.16 实机（浅色）展开过菜单 |
 | B02 | `+` → 工作区文件 | 搜索文件并附加，附件出现在输入框 | E2E |
 | B03 | `+` → 键盘操作 | 上下选中、Enter 附加、Shift+Enter 附加后保留菜单；Esc 先清空查询，再关闭菜单 | E2E 覆盖 Shift+Enter 与 Esc；其余有历史隔离验证 |
 | B04 | `+` → 本地文件、图片、目录 | 调用系统选择器并附加；检查目录内文件和图片预览 | 待验原生选择器 |
 | B05 | `+` → 预览、PR、环境 | 在有对应面板或连接时搜索并附加；检查无数据时的空状态 | 自动检查类别；带实际对象待验 |
 | B06 | `+` → 技能、插件、历史对话 | 搜索、附加、移除；确认所选对象类型和标题正确 | 历史隔离环境见入口；完整附加待验 |
-| B07 | 输入框左下权限按钮 | 打开与关闭弹窗；选择权限后，按钮和实际会话权限联动 | 打开/关闭 E2E；不同 Provider 的权限生效待验 |
+| B07 | 输入框左下权限按钮 | 打开与关闭弹窗；选择权限后，按钮和实际会话权限联动 | 打开/关闭 E2E；0.1.16 实机（浅色）看过 4 档权限弹层；不同 Provider 的权限生效待验 |
 | B08 | 模型菜单 | Harness 网格、超过四项展开、按名称搜索、选中模型回填底栏 | 自动；网格溢出和多个真实 Provider 待验 |
-| B09 | 思考深度控制 | 点击、拖动、方向键和恢复默认；只切换支持的档位 | 自动；方向键、重置与速度联动待验 |
+| B09 | 思考深度控制 | 点击、拖动、方向键和恢复默认；只切换支持的档位 | 自动；0.1.16 实机（浅色）看过分段滑块；方向键、重置与速度联动待验 |
 | B10 | 速度档位 | 模型按能力显示两档或三档；Fast / Ultrafast 图标与底栏联动 | 三档布局 E2E；两档与档位状态自动 |
 | B11 | 最高深度与 Ultracode | 最高档视觉提示、独立加速开关；点击调用宿主能力 | 自动；真实支持模型待验 |
 | B12 | 窄窗模型名 | 空间不足时先收起底栏速度，保留统计详情；长模型名用省略号 | 历史隔离窗口复核；更窄宽度待验 |
-| B13 | 额度双环 | 内 5h、外 7d；随当前模型换池，试共享池、账号配额和倒计时 | 自动；历史隔离窗口有 5h/7d 与倒计时 |
-| B14 | 额度详情 | 当前模型标记、低额度颜色、查看完整用量、详情面板对应额度环 | 自动；多账号和低额度实机待验 |
+| B13 | 额度双环 | 内 5h、外 7d；随当前模型换池，试共享池、账号配额和倒计时 | 自动；0.1.16 实机（浅色）两个供应商的 5h/7d 与倒计时显示正常 |
+| B14 | 额度详情 | 当前模型标记、低额度颜色、查看完整用量、详情面板对应额度环 | 自动；0.1.16 实机（浅色）打开过完整用量面板；低额度颜色待验 |
 | B15 | 底栏上下文和速度 | 显示上下文占比和流式 `tok/s`；工具停顿、切换线程、结束时正确更新 | 自动；历史隔离窗口有流式及统计读数 |
-| B16 | 悬停「上下文与统计」 | 占比、窗口上限、自动压缩、轮次/步骤、耗时、输入/输出、缓存、费用 | 历史隔离窗口验证主要统计；费用与压缩刻度待验 |
+| B16 | 悬停「上下文与统计」 | 占比、窗口上限、自动压缩、轮次/步骤、耗时、输入/输出、缓存、费用 | 0.1.16 实机（浅色）看过占用率、tok/s、步骤、累计与缓存；费用与压缩刻度待验 |
 | B17 | 会话详情 → 机器负载 | CPU、内存、磁盘三环，压力警告色，断连隐藏、重连恢复 | 自动检查注入与展示；真实负载、断连和重连待验 |
 | B18 | `+` → 当前标签页 | 附加已打开的文件、浏览器预览或 PR 标签；检查与搜索结果类型一致 | 自动及历史隔离见入口；逐类型选中待验 |
 | B19 | `+` → 空状态和附件移除 | 搜索无匹配时保留关闭路径；清空查询后恢复分类；移除一项保留其余附件 | 关闭菜单 E2E；空结果、移除及重复选择待验 |
