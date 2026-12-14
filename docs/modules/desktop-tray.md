@@ -6,7 +6,7 @@
 
 把 T3 Code 关闭主窗口的行为改为“隐藏到系统托盘”，让长任务、终端、本地服务继续运行；通过托盘菜单随时唤回、切换关闭行为或彻底退出。
 
-- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V3`）
+- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V4`）
 - 目标：`apps/desktop/dist-electron/main.cjs`（`DESKTOP_MAIN` 语义指纹）
 - 归属 Pack：`workspace`（可用 `--no-desktop-tray` 单项排除）
 
@@ -56,7 +56,7 @@
 
 - **幂等**：托盘创建用 `t3HasLiveTray()` 防重复；网络拦截用 `Symbol.for(...)` 防重复注入。
 - **可退出**：任何关闭路径（菜单退出、更新退出、系统退出）都必须先 `t3BeginTrayQuit()`，否则 `close` 会被再次拦截，导致无法退出。
-- **不阻塞关闭**：`close` 事件里只做 `preventDefault` + `hide`，不执行异步长任务；边界持久化仍走 `flushBoundsPersist`。
+- **不阻塞关闭**：`close` 事件里只做 `preventDefault` + `hide`，不执行异步长任务；窗口关闭事件内边界持久化走 `flushBoundsPersist`，托盘菜单隐藏回调（位于外层 `DesktopWindow` 作用域）走外层 `flushMainWindowBounds`。
 - **失败降级**：托盘创建失败（图标缺失/权限）设置 `T3TrayState.failed`，之后不再重试，窗口恢复为直接关闭。
 - **平台差异**：macOS 全屏必须先 `setFullScreen(false)` 并等待 `leave-full-screen`；Linux 图标需要缩放。
 
@@ -88,6 +88,6 @@
 | 编号 | 入口 | 验收行为 | 覆盖 |
 | --- | --- | --- | --- |
 | E01 | 桌面主窗口 `×` | 隐藏到托盘，后台任务继续；还原窗口位置与大小 | 自动模拟；系统托盘实机待验 |
-| E02 | 托盘点击与菜单 | 打开、隐藏、设置、彻底退出；检查退出后图标清理 | 自动模拟；三平台实机待验 |
+| E02 | 托盘点击与菜单 | 打开、隐藏、设置、彻底退出；检查退出后图标清理 | 自动模拟；0.1.16 Windows 实机点过菜单的隐藏与打开；设置、退出与图标清理、其他平台待验 |
 | E03 | 托盘关闭策略 | 关闭隐藏开关持久化；取消后 `×` 恢复直接退出 | 自动模拟；重启及原生全屏待验 |
 | E15 | 托盘 → 自动更新和系统退出 | 更新和退出会销毁托盘；托盘初始化失败时可直接关窗 | 自动模拟；系统实机待验 |

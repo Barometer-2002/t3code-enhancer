@@ -13,7 +13,9 @@ const {
   getAsarPaths,
   resolvePristineBaseline,
   buildPatchedArchive,
+  hasArchiveEnhancements,
 } = require("../lib/engine.cjs");
+const { readAsar, getAsarAppVersion } = require("../lib/asar.cjs");
 const { PATCH_GROUPS } = require("../lib/packs.cjs");
 const { ENHANCER_VERSION, T3_BASELINE_VERSION } = require("../lib/version.cjs");
 
@@ -28,14 +30,37 @@ function groupPatches(patches) {
   return units;
 }
 
+// 基线解析要求所有补丁都能识别；新版有补丁失效时，改用未打增强的同版本归档继续逐组试构建。
+function readUnenhancedArchive(paths) {
+  let sourceVersion = null;
+  for (const file of [paths.source, paths.backup, paths.legacyBackup]) {
+    if (!file || !fs.existsSync(file)) continue;
+    try {
+      const asar = readAsar(file);
+      const appVersion = getAsarAppVersion(asar);
+      if (file === paths.source) sourceVersion = appVersion;
+      else if (sourceVersion && appVersion !== sourceVersion) continue;
+      if (!hasArchiveEnhancements(asar)) return { path: file, asar, appVersion };
+    } catch {
+      // 损坏或不可读的候选跳过
+    }
+  }
+  return null;
+}
+
 function probeArchive(paths, workDir) {
   const result = { source: paths.source, appVersion: null, patches: [], error: null };
   let baseline;
+  let baselineError = null;
   try {
     baseline = resolvePristineBaseline(paths, ALL_PATCHES);
   } catch (error) {
-    result.error = `找不到可用的原版基线：${error.message}`;
-    return result;
+    baselineError = `找不到可用的原版基线：${error.message}`;
+    baseline = readUnenhancedArchive(paths);
+    if (!baseline) {
+      result.error = baselineError;
+      return result;
+    }
   }
   result.source = baseline.path;
   result.appVersion = baseline.appVersion || null;
@@ -51,6 +76,7 @@ function probeArchive(paths, workDir) {
   };
   try {
     for (const { id, compat, key } of build(applicable)) result.patches.push({ id, status: compat, key });
+    result.error = baselineError;
     return result;
   } catch (fullError) {
     // 全量构建失败时拆开重试，找出具体是哪一组。
@@ -62,7 +88,7 @@ function probeArchive(paths, workDir) {
       }
     }
     if (!result.patches.some((patch) => patch.status === "failed")) {
-      result.error = `各组单独通过，组合构建失败：${fullError.message}`;
+      result.error = baselineError || `各组单独通过，组合构建失败：${fullError.message}`;
     }
     return result;
   }

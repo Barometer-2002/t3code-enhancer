@@ -10,7 +10,7 @@
 2. **已更改的文件**：只含变更文件的目录树，支持搜索。
 3. **所有文件**：普通文件树浏览。
 
-- 补丁：`lib/patches/files-changes-explorer.cjs`（Marker `T3_FILES_CHANGES_EXPLORER_V19`）
+- 补丁：`lib/patches/files-changes-explorer.cjs`（Marker `T3_FILES_CHANGES_EXPLORER_V20`）
 - 运行时：`lib/runtime/files-explorer-ui.mjs`
 - 目标：`FilePreviewPanel-*.js`
 - 归属 Pack：`chat`

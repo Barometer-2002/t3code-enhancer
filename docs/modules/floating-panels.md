@@ -6,16 +6,17 @@
 
 把 T3 Code 的右侧工作区升级为可自由组织的浮窗系统：标签向下拖出浮窗、八方向缩放、边缘磁吸、多窗防重叠、拖回归位；全屏主对话可转浮窗/胶囊；主侧可一键互换；浏览器浮窗随宽度响应式排版。
 
-本模块包含 6 个原子补丁：
+本模块包含 7 个原子补丁：
 
 | 补丁 | Marker | 目标 |
 | --- | --- | --- |
-| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V35` | `ThreadRouteView-*.js` |
-| `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `PanelLayoutControls-*.js`（0.1.15 为 `rightPanelShortcuts-*.js`） |
+| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V36` | `ChatView-*.js` |
+| `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `RightPanelTabs-*.js` |
 | `workspace-floating-preview-toolbar` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | `PreviewPanel-*.js` |
-| `workspace-floating-preview-responsive` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V2` | `main-*.js` |
-| `workspace-floating-mini-player` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | `ThreadPreviewMiniPlayer-*.js`（0.1.14 为 `ThreadRouteView-*.js`） |
-| `workspace-floating-preview-surface` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V1` | `ServerBrowserSurface-*.js`（0.1.14 为 `ThreadRouteView-*.js`） |
+| `workspace-floating-preview-responsive` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V3` | `main-*.js` |
+| `workspace-floating-mini-player` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | `ThreadPreviewMiniPlayer-*.js` |
+| `workspace-floating-preview-surface` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `ServerBrowserSurface-*.js` |
+| `workspace-floating-preview-store` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | `ServerUpdateAction-*.js` |
 
 0.1.15 把迷你预览窗和内置浏览器画面从对话页拆成了独立 chunk，后两个子补丁按代码特征定位这两处。0.1.14 的合并布局走同一条代码路径，尚未用真实 0.1.14 安装包复测。
 
@@ -46,7 +47,7 @@
 
 ## 3. 实现结构
 
-### 3.1 主补丁（ThreadRouteView）
+### 3.1 主补丁（ChatView，0.1.16 前名为 ThreadRouteView）
 
 - 用 `anchor()` 模板匹配宿主 JSX 结构，捕获混淆名；`edit()` 做精确替换；`editFunctions()` 从右向左替换整函数，保持 token 位置有效。
 - 关键改造：
@@ -58,7 +59,7 @@
 - **React Compiler 槽位**：所有新增 memo 值必须通过 `ctx.allocateMemoSlots()` 扩容并取槽位，禁止硬写 `cache[N]`。
 - 预演布局：`T3SyncNativePreview` 在拖动/缩放/停靠后同步原生网页视图坐标，避免画面与外框分离；`t3e-preview-layout` 事件用于通知预览层重排。
 
-### 3.2 标签栏补丁（PanelLayoutControls）
+### 3.2 标签栏补丁（RightPanelTabs）
 
 - 替换「+」按钮为 `T3NewTabStripControl`，管理新标签打开/关闭状态。
 - 替换启动台为 `T3ChatGptSurfaceLauncher`，保留宿主快捷键匹配、禁用原因、图标渲染。
@@ -69,6 +70,7 @@
 ### 3.3 浏览器预览补丁
 
 - **工具栏**：从 `PreviewPanel` 的 subheader 中移除旧的「浮动预览」按钮，统一到标签栏。
+- **预览状态**：0.1.16 把内置浏览器画面的占用状态挪到 `ServerUpdateAction-*.js`，由 `workspace-floating-preview-store` 在该处注入 claim/release 处理。
 - **响应式**：在预览 overlay 样式中注入 `responsive` 参数；`responsive` 时使用底部圆角 + `clip-path`，并让 `viewport` 使用 `T3ResponsiveViewport`（`{_tag:"fill"}`）。`t3BrowserLayoutMode(element, fitSourceContent)` 根据宽度/可用空间返回布局模式。
 
 ### 3.4 运行时纯函数
@@ -94,9 +96,10 @@
 ## 5. 升级锚点
 
 - 主补丁：`THREAD_ROUTE` 指纹 + `data-chat-column-maximized-away`、`data-chat-column`、`data-slot="sheet-viewport"`、`layoutControls`、`onAddBrowser`。
-- 标签栏：`PanelLayoutControls` 指纹（`Add panel surface`、`open-in-main-view`、`data-workspace-focus-key`、`Open a surface`）。
+- 标签栏：`RightPanelTabs-*.js`，指纹（`Add panel surface`、`open-in-main-view`、`data-workspace-focus-key`、`Open a surface`）。
 - 浏览器：`PreviewPanel` 指纹（`Close floating preview`、`Float preview over chat`、`data-surface-subheader`）。
-- 响应式：`main-*.js` 中的 viewport store、`fitSourceContent`、`previewOverlayStyle`。
+- 响应式：`main-*.js` 中的 `previewOverlayStyle`。
+- 预览状态：`ServerUpdateAction-*.js` 中含 `fittedSourceContent` / `presentContent` / `activityByTabId` 的 store。
 - 新版若把 sheet viewport/portal 结构改掉，`editPreviewPresentation` 必须同时支持旧/新模板。
 
 ## 6. 测试映射
@@ -112,7 +115,7 @@
 
 - 浮窗依赖 `createPortal` 与原生预览桥；在非 Electron 环境（纯浏览器测试）要使用降级路径。
 - `localStorage` 键名是内部实现细节，升级时如需迁移必须保留旧键读取。
-- 多补丁共同修改 `ThreadRouteView` / `main-*.js` / `PanelLayoutControls`，调整注入顺序会破坏锚点，必须整体联测。
+- 多补丁共同修改 `ChatView` / `main-*.js` / `RightPanelTabs`，调整注入顺序会破坏锚点，必须整体联测。
 
 ## 验收记录
 
@@ -121,7 +124,7 @@
 | 编号 | 入口 | 验收行为 | 覆盖 |
 | --- | --- | --- | --- |
 | C24 | 对话右上 → 项目卡的分支统计 | 核对 `Changes vs main` 的分支基准和增删合计；进入差异后保持对应的 Git 范围 | 宿主入口保留；隔离会话看到了基准与合计，跳转待验 |
-| D01 | 打开右栏 / 标签栏 `+` | 空白工作区显示启动台；可打开与关闭新标签 | E2E |
+| D01 | 打开右栏 / 标签栏 `+` | 空白工作区显示启动台；可打开与关闭新标签 | E2E；0.1.16 实机（浅色）打开过启动台和 `+ 添加面板` |
 | D02 | 启动台 → `F` / 文件卡 | 可按单键或点磁贴，实际打开文件标签 | E2E |
 | D03 | 启动台 → `B` / `T` / `D` / `M` | 浏览器、终端、Diff、设备入口分别打开对应面板 | 自动入口；各宿主面板待验 |
 | D04 | 启动台 → `S` / `P` / `L` | 侧边对话、PR、关联项；前置状态满足后才能打开 | 自动入口；真实数据待验 |
@@ -138,7 +141,7 @@
 | D15 | 浏览器标签 → 浮窗 | 默认右下、圆角裁切、实时响应式、层级和导航同步 | 自动尺寸与布局；原生预览待验 |
 | D16 | 右栏 → 最大化 | 主对话切到可操作浮窗；退出最大化可还原 | 最大化 E2E；复杂状态回退待验 |
 | D17 | 主对话浮窗 → 胶囊 | 收起、展开、临时铺满；运行/待确认/完成状态不同 | 收起与展开 E2E；所有状态和保持滚动待验 |
-| D18 | 工具栏 `⇄` / `Alt+S` | 主对话和工作区换边、标题按钮留出系统区域 | 点击与布局 E2E；快捷键及重启记忆待验 |
+| D18 | 工具栏 `⇄` / `Alt+S` | 主对话和工作区换边、标题按钮留出系统区域 | 点击与布局 E2E；0.1.16 实机（浅色）按过 `Alt+S` 互换并复原；重启记忆待验 |
 | D19 | 标签右键菜单 | 浮动、打开到主视图、关闭；检查动作针对右键点中的标签 | 自动注入入口；实际右键菜单待验 |
 | D20 | 浮窗标题栏 → 关闭 | 关闭浮动标签，核对标签列表和其他窗口归属 | 自动；真实多浮窗关闭待验 |
 | D21 | 工作区 → 终端分屏 | 已打开的终端可分屏，保留原终端；从关闭状态打开指定终端 | 自动检查宿主回调；进程和输入待验 |

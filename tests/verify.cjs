@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { runInNewContext, createContext, runInContext } = require("node:vm");
 
 const { readAsar, readEntryBuffer, findUniqueEntry, getAsarAppVersion, writePatchedAsar, validateScriptSyntax, digest } = require("../lib/asar.cjs");
@@ -3522,24 +3522,20 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   const layoutWithoutComposer = newChatLayout.apply(baselineChat, createPatchContext(baselineAsar, chatEntry, baselineChat));
   assert.match(layoutWithoutComposer, /trailing:\(0,[\w$]+\.jsx\)\([\w$]+,\{environmentId:/, "new-chat-layout must preserve trailing permissions when usage-rings is omitted");
 
-  // Verify new-chat-layout binds the Combobox trigger (not an outer TooltipTrigger wrapper) to data-draft-project-trigger
+  // The tray mounts the host's own project dropdown instead of rebuilding its internals.
   const trayStart = layoutWithoutComposer.indexOf("function T3NewChatTray(");
   assert(trayStart >= 0, "new-chat-layout must emit T3NewChatTray");
   const traySrc = layoutWithoutComposer.slice(trayStart);
-  const trayTriggers = [...traySrc.matchAll(/\(0,\s*[A-Za-z_$][\w$]*\.jsxs?\)\(([A-Za-z_$][\w$]*),\s*\{\s*render:\s*\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\("button",\s*\{[^}]+\}\),\s*"data-draft-project-trigger":\s*""/g)].map((m) => m[1]);
-  assert.equal(trayTriggers.length, 2, "T3NewChatTray must render both selected and empty project triggers");
-  const imports = parseImports(baselineChat);
-  const nativeTrigger = baselineChat.match(/\(0,[\w$]+\.jsx\)\(([\w$]+),\{render:\(0,[\w$]+\.jsx\)\([\w$]+,\{[^{}]+\}\),"data-draft-project-trigger":/)?.[1];
-  assert(nativeTrigger, "Missing native project trigger binding");
-  for (const trig of trayTriggers) {
-    assert(imports.some(record => record.specifiers.some(spec => spec.local === trig)),
-      "The project trigger must resolve to an existing host import");
-    assert.equal(trig, nativeTrigger, "The tray must reuse the native project trigger");
-  }
+  const nativePicker = baselineChat.match(/\(0,[\w$]+\.jsx\)\(([\w$]+),\{pickableGroups:/)?.[1];
+  assert(nativePicker, "Missing native project dropdown binding");
+  const trayPickers = [...traySrc.matchAll(/\(0,\s*[\w$]+\.jsx\)\(([\w$]+),\s*\{\s*pickableGroups,/g)].map((m) => m[1]);
+  assert.deepEqual(trayPickers, [nativePicker], "The tray must reuse the native project dropdown");
+  assert(/onSelectProject:\s*switchToProject,\s*onOpenAddProject:\s*openAddProject/.test(traySrc), "The dropdown must switch this draft and open the add-project dialog");
+  assert(/showBranchRow && \(0,/.test(traySrc), "The branch picker must follow the host's showBranchControls flag");
   if (baselineChat.includes("$_tree:")) {
     const zhRec = verifiedAsar.entries.find((e) => /\/zh-[\w-]+\.js$/.test(e.key));
     const zhCatalog = zhRec ? entryText(verifiedAsar, zhRec) : null;
-    for (const label of ["What should we work on?", "Add project", "Auto balance", "Search projects", "Search projects...", "No matching projects."]) {
+    for (const label of ["What should we work on?", "Auto balance"]) {
       const m = layoutWithoutComposer.match(new RegExp(`\\{"\\$_hash":"([0-9a-f]{16})","\\$_tree":${JSON.stringify(label).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\}`));
       assert(m, `new-chat-layout compiled message "${label}" must preserve host $_hash`);
       if (zhCatalog) assert(zhCatalog.includes(m[1]), `new-chat-layout $_hash ${m[1]} for "${label}" must exist in zh catalog`);
@@ -3819,6 +3815,16 @@ function verifyDesktopTray(desktopAsar) {
   assert(mainCode.includes("if (t3ShouldHideToTrayOnClose(window))"), "DesktopWindow close handler must support hide-to-tray");
   assert(mainCode.includes("t3EnsureTray();"), "DesktopApplicationMenu must initialize system tray after ready");
   assert(mainCode.includes("t3BeginTrayQuit();\n\t\t\tt3DisposeTray();"), "DesktopLifecycle must dispose tray on quit");
+  const hooksIdx = mainCode.indexOf("\tt3RegisterTrayHooks({");
+  assert(hooksIdx >= 0, "Missing outer-scope t3RegisterTrayHooks call in main.cjs");
+  const flushHookMatch = mainCode.slice(hooksIdx, hooksIdx + 600).match(/flushBounds:\s*\(\)\s*=>\s*runFork\(([A-Za-z_$][\w$]*)\)/);
+  assert(flushHookMatch, "Missing flushBounds hook binding in t3RegisterTrayHooks");
+  const flushIdent = flushHookMatch[1];
+  const outerSlice = mainCode.slice(Math.max(0, hooksIdx - 40000), hooksIdx);
+  assert(
+    new RegExp(`\\n\\t(?:let|const|var)\\s+${flushIdent}\\b`).test(outerSlice),
+    `t3RegisterTrayHooks flushBounds references "${flushIdent}", which is not declared in the outer DesktopWindow scope`
+  );
 
   const idx = mainCode.indexOf(`/* ${desktopTray.marker} */`);
   assert(idx >= 0, "Missing injected tray runtime helpers");
@@ -4422,7 +4428,7 @@ function verifyFilesChangesExplorer(asar) {
   const ncPatchSrc = fs.readFileSync(path.join(__dirname, "..", "lib", "patches", "new-chat-layout.cjs"), "utf8");
   const ncSvgBlock = ncPatchSrc.match(/const T3_NC_SVGS = \{([\s\S]*?)\n\};/)?.[1] || "";
   const ncSvgEntries = [...ncSvgBlock.matchAll(/^\s*(\w+):\s*\{([^\n]+)/gm)];
-  assert(ncSvgEntries.length >= 9, "Expected all new-chat SVG icon definitions");
+  assert(ncSvgEntries.length >= 8, "Expected all new-chat SVG icon definitions");
   for (const [, iconName, defLine] of ncSvgEntries) {
     assert(/\bwidth:\s*\d+/.test(defLine) && /\bheight:\s*\d+/.test(defLine), `T3_NC_SVGS.${iconName} must declare explicit width and height`);
   }
@@ -4893,7 +4899,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert(byId.get("no-telemetry").key.endsWith("/runtimeLayer-MUT99999.mjs"), "runtimeLayer must be found through its semantic fingerprint after a hash rename");
     assert(byId.get("no-telemetry-relay").key.endsWith("/WorkflowStore-MUT99999.mjs"));
     assert(byId.get("no-telemetry-ui").key.endsWith("/SettingsPanels-MUT99999.js"));
-    assert(/\/ThreadRouteView-[\w-]+\.js$/.test(byId.get("usage-rings").key));
+    assert(/\/(?:ChatView|ThreadRouteView)-[\w-]+\.js$/.test(byId.get("usage-rings").key));
 
     // Sibling helper inserted between AnalyticsService make$... declaration and effect(AnalyticsService, ...) must survive no-telemetry patching
     const rtEntry = findPatchTarget(serverBaseline.asar, noTelemetry);
@@ -5167,6 +5173,15 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert.throws(() => buildPatchedArchive(brokenApply.asar, brokenApply.patches, brokenOut), /Could not find target snippet/);
     assert(!fs.existsSync(brokenOut));
     assert.throws(() => resolvePristineBaseline(mismatchPaths(brokenApply.path, absent)), /未识别的版本内容/);
+    // adapt-probe must still report every patch, fail closed and exit 2 when one patch cannot follow the build.
+    const probeRun = spawnSync(process.execPath, [path.join(__dirname, "..", "scripts", "adapt-probe.cjs"), "--asar", brokenApply.path], { encoding: "utf8" });
+    assert.equal(probeRun.status, 2, probeRun.stderr);
+    const probeReport = JSON.parse(probeRun.stdout);
+    assert.equal(probeReport.verdict, "needs-fix");
+    assert.deepEqual(probeReport.failed, ["desktop-tray"]);
+    const probed = new Map(probeReport.archives[0].patches.map((entry) => [entry.id, entry]));
+    assert.match(probed.get("desktop-tray").error, /Could not find target snippet/);
+    assert.equal(probed.get("no-telemetry-desktop").status, "auto-adapted");
 
     // Every shipped patch must be able to follow a new T3 Code build (semantic targetSpec instead of a pinned hash).
     assert.deepEqual([...hashOnlyPatchIds], [], "These patches still pin one build hash (no targetSpec) and cannot auto-adapt to a new T3 Code version");
@@ -5213,14 +5228,14 @@ const isCombinedInput =
 // Cross-version architecture: 21 patches = 19 server + 2 desktop (no-telemetry-desktop in privacy, desktop-tray in workspace).
 const desktopPatches = [noTelemetry.desktopPatch, desktopTray];
 assert(noTelemetry.desktopPatch, "no-telemetry must export the desktopPatch");
-assert.equal(ALL_PATCHES.length, 21, "ALL_PATCHES must contain 19 server + 2 desktop patches");
+assert.equal(ALL_PATCHES.length, 22, "ALL_PATCHES must contain 20 server + 2 desktop patches");
 assert.deepEqual(ALL_PATCHES.filter((p) => p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).map((p) => p.id), ["no-telemetry-desktop", "desktop-tray"]);
-assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 19);
+assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 20);
 assert.deepEqual(PACKS.find((p) => p.id === "privacy").patchIds, ["no-telemetry", "no-telemetry-relay", "no-telemetry-client", "no-telemetry-ui", "no-telemetry-desktop"]);
 assert.equal(
   applicablePatchesForArchive(baseline.asar, ALL_PATCHES).length,
-  isCombinedInput ? 21 : 19,
-  isCombinedInput ? "Combined app.asar must receive all 21 patches" : "server.asar must receive exactly the 19 server patches"
+  isCombinedInput ? 22 : 20,
+  isCombinedInput ? "Combined app.asar must receive all 22 patches" : "server.asar must receive exactly the 20 server patches"
 );
 const desktopBaseline = isCombinedInput
   ? baseline
@@ -5405,7 +5420,7 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     // B1. Linux combined ASAR receives all 21 ALL_PATCHES (19 server + 2 desktop) + all 6 external runtime assets
     const linuxCombinedOut = path.join(tmpRoot, "linux-combined.asar");
     const linuxPatches = applicablePatchesForArchive(combinedRaw, ALL_PATCHES);
-    assert.equal(linuxPatches.length, 21, "Combined Linux app.asar must apply all 21 patches");
+    assert.equal(linuxPatches.length, 22, "Combined Linux app.asar must apply all 22 patches");
     buildPatchedArchive(combinedRaw, linuxPatches, linuxCombinedOut);
     const linuxVerified = readAsar(linuxCombinedOut);
     verifyRuntimeAssets(linuxVerified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "files-explorer-ui", "floating-panels-ui", "tab-bar-ui"]);

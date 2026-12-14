@@ -15,11 +15,11 @@
 - **修改范围红线**：所有功能仅通过本地 ASAR 静态重打包、外置零混淆 ESM 运行时与主题 JSON 生效；**禁止改动 AI Agent 核心执行引擎、模型通信协议与用户会话/工作区数据结构**。
 - 主题或 UI 运行时改动先读 [设计规范](docs/modules/theme.md) 与 [主题检查表](docs/modules/theme.md#7-主题改动硬性检查表)。遇到颜色、字形清晰度、行距或排版争议，按 [桌面渲染验收](docs/modules/theme.md#桌面渲染验收) 对照 Codex 与 T3 Code 实际窗口。将源码值、截图取样、隔离浏览器测试、桌面窗口实测按各自证据范围记录，桌面证据缺失时标为待验。
 - **三端归档形态差异（切忌按平台硬编码）**：
-  - **Windows**：双档分离（`server.asar` 含 19 项服务端/前端补丁，`app.asar` 含 2 项桌面主进程补丁），默认由 `getArchiveTargetPaths()` 自动成对处理；显式 `--asar` 单档只改目标文件并提示跳过的跨端补丁。
+  - **Windows**：双档分离（`server.asar` 含 20 项服务端/前端补丁，`app.asar` 含 2 项桌面主进程补丁），默认由 `getArchiveTargetPaths()` 自动成对处理；显式 `--asar` 单档只改目标文件并提示跳过的跨端补丁。
   - **Linux（AppImage / `.deb`）与 macOS**：单档合并 `app.asar`（同时含 `apps/server/*` 与 `apps/desktop/*`）。必须始终用 `applicablePatchesForArchive()` 按归档内容过滤补丁。
   - **macOS 禁止原地改包**：`assertSafeAsarTargets()` 硬拦截对 `.app/Contents/Resources/*.asar` 的直接 `--asar` 写入（否则破坏代码签名与 `ElectronAsarIntegrity`）；必须经 `macos.cjs` / `--app` 在独立副本上重建并重签名。
 - **Windows 运行锁与测试隔离**：运行中的 T3 Code（含当前承载 Agent 的宿主进程）会锁定生产目录的 `server.asar` / `app.asar`。开发与测试严禁直接覆盖正在运行的生产 ASAR；本机生效需先彻底退出 T3 Code 后执行 `node cli.cjs repair`。
-- **版本单一真相与发版约束**：工具版本号以 `package.json` 为唯一真相源，由 `lib/version.cjs` 强校验为 `MAJOR.MINOR.PATCH` 或 `MAJOR.MINOR.PATCH-(alpha|beta|preview|rc).<N>`，与 T3 Code 基线版本 `T3_BASELINE_VERSION`（`0.1.15`，只支持当前最新正式版，旧版本不保证）解耦。**T3 Code 常规小版本适配（仅刷新基线哈希与少量定位锚点，不改模块架构）与日常缺陷修复统一递增 `PATCH`（如 `0.2.1`），功能重构或架构级大改版再递增 `MINOR`；已公开发布的 tag 与 ZIP 禁止原地覆写**。
+- **版本单一真相与发版约束**：工具版本号以 `package.json` 为唯一真相源，由 `lib/version.cjs` 强校验为 `MAJOR.MINOR.PATCH` 或 `MAJOR.MINOR.PATCH-(alpha|beta|preview|rc).<N>`，与 T3 Code 基线版本 `T3_BASELINE_VERSION`（`0.1.16`，只支持当前最新正式版，旧版本不保证）解耦。**T3 Code 常规小版本适配（仅刷新基线哈希与少量定位锚点，不改模块架构）与日常缺陷修复统一递增 `PATCH`（如 `0.2.1`），功能重构或架构级大改版再递增 `MINOR`；已公开发布的 tag 与 ZIP 禁止原地覆写**。
 - **行尾规范**：`install.sh` 必须保持 `LF`，`*.cmd` 必须保持 `CRLF`（`.gitattributes` 约束，单测 `3.7` 强制校验）。
 
 ---
@@ -56,7 +56,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，混淆名（如 `Cs`、`ve`
 
 - **禁止硬编码短混淆名**：优先通过 `ctx.resolveImportedAlias()` / `ctx.ensureChunkImport()` 检查目标 chunk 导出的源码声明特征（`decl(local)`）完成解析，或用 `findUniqueFunction()` / `findEnclosingFunction()` 定位函数再做局部结构匹配；固定导出别名仅能作为无 ASAR 单测的兜底回退。
 - **React Compiler 缓存数组 `(0,Q.c)(N)`**：向宿主组件内追加需要 memo 的值时，**禁止硬写 `t[xxx]` 固定下标**，必须通过 `ctx.allocateMemoSlots()` 扩展槽位容量并获取安全槽位索引。
-- **同文件多补丁叠加**：多个补丁按 `ALL_PATCHES` 注册顺序串联作用于同一 chunk（如 `usage-rings` + `new-chat-layout` + `workspace-floating-panels` 共改 `ThreadRouteView-*.js`）。补丁间存在条件协作时必须用 `ctx.isEnabled(patchId)` 判断（例如 `new-chat-layout` 在未装 `usage-rings` 时需保留原版右侧权限入口）。
+- **同文件多补丁叠加**：多个补丁按 `ALL_PATCHES` 注册顺序串联作用于同一 chunk（如 `usage-rings` + `new-chat-layout` + `workspace-floating-panels` 共改 `ChatView-*.js`）。补丁间存在条件协作时必须用 `ctx.isEnabled(patchId)` 判断（例如 `new-chat-layout` 在未装 `usage-rings` 时需保留原版右侧权限入口）。
 
 ### 2.4 构建元数据与无参修复（`t3e-build-meta.json` + `.t3code-enhancer-plan.json`）
 
@@ -68,10 +68,10 @@ T3 Code 前端由 Rolldown + React Compiler 构建，混淆名（如 `Cs`、`ve`
 
 ## 3. 真实踩坑经验（修改前必读）
 
-### 坑 1：`ThreadRouteView` 的 `q` 来自 `quietThreadAtom`，会剥离流式文本并抑制重渲染
-- **现象**：在 `ThreadRouteView` 读取 `q?.turnItems` 计算流式输出速度时，所有 `reasoning` 和 `assistant_message` 的 `text` 与 `updatedAt` 都是 `undefined`，且流式期间组件根本不重渲染。
+### 坑 1：对话页（`ChatView`，0.1.16 前名为 `ThreadRouteView`）的 `q` 来自 `quietThreadAtom`，会剥离流式文本并抑制重渲染
+- **现象**：在 `ChatView` 读取 `q?.turnItems` 计算流式输出速度时，所有 `reasoning` 和 `assistant_message` 的 `text` 与 `updatedAt` 都是 `undefined`，且流式期间组件根本不重渲染。
 - **根因**：`entities` 中的 `quietThreadAtom(ref)` 专门做了两件事——剥离流式项的 `text`/`updatedAt`（`U_` 变换），并通过等价函数屏蔽文本变化触发的更新。
-- **正确做法**：**绝不能把 `ThreadRouteView` 主视图改成订阅 `threadAtom`**（会导致 ~80 KB 对话页 20 fps 全量重渲染）。应在独立轻量子 Provider（如 `T3RingsCtxProvider`）内通过 `atomRegistry.subscribe(threadAtoms.threadAtom(threadRef), cb, { immediate: true })` 单独订阅未剥离投影，按 `1000 ms` 统计间隔（`T3_SPEED_STAT_INTERVAL_MS`）只更新隔离 Context（`T3LiveSpeedCtx`），利用透传 `children` 引用避免宿主子树重渲染；按需弹层通过 `atomRegistry.get(...)` 读取未剥离快照。
+- **正确做法**：**绝不能把 `ChatView` 主视图改成订阅 `threadAtom`**（会导致 ~80 KB 对话页 20 fps 全量重渲染）。应在独立轻量子 Provider（如 `T3RingsCtxProvider`）内通过 `atomRegistry.subscribe(threadAtoms.threadAtom(threadRef), cb, { immediate: true })` 单独订阅未剥离投影，按 `1000 ms` 统计间隔（`T3_SPEED_STAT_INTERVAL_MS`）只更新隔离 Context（`T3LiveSpeedCtx`），利用透传 `children` 引用避免宿主子树重渲染；按需弹层通过 `atomRegistry.get(...)` 读取未剥离快照。
 
 ### 坑 2：`useI18n` 与 `useFormatMessage` 不是同一个 Hook
 - 宿主 `utils-*.js` 同时导出两个国际化函数：
@@ -115,7 +115,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，混淆名（如 `Cs`、`ve`
 | 命令 | 覆盖范围 | 典型耗时 | 使用时机 |
 | --- | --- | --- | --- |
 | `npm run test:unit` | 纯逻辑单测（Suite 1 ~ 3.7，无需安装 T3 Code） | `< 1s` | 改纯算法/CLI 解析/主题校验时快速迭代 |
-| `npm test` | 真实 `0.1.15` 双端全量构建 + 21 补丁/6 外置运行时 + 全部 UI/交互/安全/去遥测/托盘校验（Suite 1 ~ 16） | `~30s` | **每次改动后的默认必跑门禁** |
+| `npm test` | 真实 `0.1.16` 双端全量构建 + 22 补丁/6 外置运行时 + 全部 UI/交互/安全/去遥测/托盘校验（Suite 1 ~ 16） | `~30s` | **每次改动后的默认必跑门禁** |
 | `npm run test:full` | 追加 Suite 17（v0.1.99 跨版本变异压测）与 Suite 18（Linux/macOS 合并单档 + Windows 双端事务回滚矩阵，已采用 `createSlimAsar` 精简真实内容夹具） | `~5min` | 改 `engine`/`resolver`/`asar`/跨端安装事务，或发版打 ZIP 前必跑 |
 
 ### 提交前自检 Checklist
