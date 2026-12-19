@@ -65,6 +65,7 @@
 - 目标：`DESKTOP_MAIN` 语义指纹（`apps/desktop/dist-electron/main.cjs`）。
 - 关键锚点：`backendReadyRef`、`rendererHistory.register`、`window.on("close")`、`window.on("closed")`、`DesktopWindow.of({ createMain:`、`setApplicationMenu`、`before-quit`、`onBeforeQuitForUpdate`、`state.quitting`、`stopAllPoolInstances`。
 - 新版若把窗口生命周期迁移到新的 helper/Effect 层，必须更新锚点并保留“所有退出路径都销毁托盘”的不变量。
+- 0.1.17：i18n 条件存储 `getWritableConditionStore` 改名为 `getConditionStore`（两种都识别，都没有才回落默认语言）；托盘关闭路径的退出锚点接受 `const shutdown = requestDesktopShutdownAndWait();` 与旧的 `yield*` 两种写法。
 
 ## 6. 测试映射
 

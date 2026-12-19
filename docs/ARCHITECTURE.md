@@ -10,7 +10,7 @@
 2. **本地 ASAR 静态重打包**：把补丁注入 T3 Code 的前端 chunk / Electron 主进程，实现去遥测、托盘、输入框、时间线、工作区浮窗等功能。
 3. **外置零混淆运行时**（`lib/runtime/*.mjs`）：复杂交互源码独立存放，构建时按内容哈希写入 ASAR，便于审计与跨版本维护。
 
-产品由 **5 个功能模块（PACKS）** 组成，共 **22 个通用补丁**，另有 1 个 macOS 独立模式专用补丁。
+产品由 **5 个功能模块（PACKS）** 组成，共 **21 个通用补丁**，另有 1 个 macOS 独立模式专用补丁。
 
 | Pack | 名称 | 原子补丁 | 外置运行时 |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ flowchart TD
     Engine["补丁构建与校验引擎: lib/engine.cjs"]
     AST["语义定位与 AST 门禁: lib/resolver.cjs + lib/js-ast.cjs + lib/runtime-loader.cjs"]
     ASAR["归档读写层: lib/asar.cjs"]
-    Patches["22 个通用补丁和 1 个 macOS 独立模式补丁"]
+    Patches["21 个通用补丁和 1 个 macOS 独立模式补丁"]
     Runtime["6 个外置零混淆 ESM 运行时: lib/runtime/*.mjs"]
 
     Entry --> CLI
@@ -73,7 +73,7 @@ flowchart TD
 | `lib/packs.cjs` | 5 大模块（`PACKS`）、5 档预设（`PRESETS`）、联动禁用组（`PATCH_GROUPS`）、安装方案解析（`resolveInstallPlan`）与交互菜单 |
 | `lib/install-state.cjs` | 目录级维护锁（`withInstallDirectoryLock`）、原子目录替换与回滚（`replaceStagedInstall`、`recoverPreviousInstall`） |
 | `lib/theme-manager.cjs` | 主题 3 层裁剪（`extractOfficialTheme`）、SHA-256 托管所有权识别（`KNOWN_HISTORICAL_THEME_HASHES` + `.t3code-enhancer-theme-state`）、双阶段主题事务（`prepareThemeTransaction`） |
-| `lib/version.cjs` | SemVer 2.0.0 单一真相源（读取 `package.json`），严格隔离工具版本与 `T3_BASELINE_VERSION`（`0.1.16`，只支持当前最新正式版，旧版本不保证） |
+| `lib/version.cjs` | SemVer 2.0.0 单一真相源（读取 `package.json`），严格隔离工具版本与 `T3_BASELINE_VERSION`（`0.1.17`，只支持当前最新正式版，旧版本不保证） |
 
 ---
 
@@ -92,19 +92,18 @@ flowchart TD
 | 7 | `timeline-collapse-summary` | `chat` | `TIMELINE` | `apps/server/dist/client/assets/session-logic-*.js` | `T3_TIMELINE_SUMMARY_V5` | — |
 | 8 | `inline-file-diff` | `chat` | `DIFF` | `apps/server/dist/client/assets/ReadOnlyThreadTimeline-*.js` | `T3_INLINE_FILE_DIFF_V16` | `inline-diff-ui.mjs` |
 | 9 | `inline-file-diff-side-reveal` | `chat` | `DIFF` | `apps/server/dist/client/assets/DiffPanel-*.js` | `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V8` | — |
-| 10 | `inline-file-diff-quiet-review-toast` | `chat` | `DIFF` | `apps/server/dist/client/assets/runtime-*.js` | `T3_QUIET_REVIEW_SLOW_TOAST_V1` | — |
-| 11 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V43` | `usage-rings-ui.mjs` |
-| 12 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V8` | — |
-| 13 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_NEW_CHAT_LAYOUT_V15` | — |
-| 14 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V20` | `files-explorer-ui.mjs` |
-| 15 | `workspace-floating-panels` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ChatView-*.js` | `T3_WORKSPACE_FLOATING_PANELS_V36` | `floating-panels-ui.mjs` |
-| 16 | `workspace-floating-tab-bar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/RightPanelTabs-*.js` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `tab-bar-ui.mjs` |
-| 17 | `workspace-floating-preview-toolbar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PreviewPanel-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | — |
-| 18 | `workspace-floating-preview-responsive` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/main-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V3` | — |
-| 19 | `workspace-floating-mini-player` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ThreadPreviewMiniPlayer-*.js` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | — |
-| 20 | `workspace-floating-preview-surface` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerBrowserSurface-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `floating-panels-ui.mjs` |
-| 21 | `workspace-floating-preview-store` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerUpdateAction-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | — |
-| 22 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V4` | — |
+| 10 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V43` | `usage-rings-ui.mjs` |
+| 11 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V9` | — |
+| 12 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_NEW_CHAT_LAYOUT_V16` | — |
+| 13 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V20` | `files-explorer-ui.mjs` |
+| 14 | `workspace-floating-panels` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ChatView-*.js` | `T3_WORKSPACE_FLOATING_PANELS_V37` | `floating-panels-ui.mjs` |
+| 15 | `workspace-floating-tab-bar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/RightPanelTabs-*.js` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `tab-bar-ui.mjs` |
+| 16 | `workspace-floating-preview-toolbar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PreviewPanel-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | — |
+| 17 | `workspace-floating-preview-responsive` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/main-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V3` | — |
+| 18 | `workspace-floating-mini-player` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ThreadPreviewMiniPlayer-*.js` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | — |
+| 19 | `workspace-floating-preview-surface` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerBrowserSurface-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `floating-panels-ui.mjs` |
+| 20 | `workspace-floating-preview-store` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerUpdateAction-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | — |
+| 21 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V4` | — |
 | 23 | `macos-user-data` | macOS 独立模式 | — | `apps/desktop/dist-electron/main.cjs` | `"t3code-enhancer-profile/electron"` | — |
 
 ### 同文件多补丁叠加顺序（极其关键）

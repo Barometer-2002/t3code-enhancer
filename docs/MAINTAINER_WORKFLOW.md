@@ -291,6 +291,20 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | 0.1.16 | 对话页 chunk `ThreadRouteView` 改名 `ChatView`；标签栏移到 `RightPanelTabs`；浏览器画面 store 移到 `ServerUpdateAction` | 按文件名前缀定位落空；一个补丁要改两个 chunk | 以 `includes` 特征为准；跨 chunk 时拆子补丁 |
 | 0.1.16 | 新会话项目下拉改为独立组件，内部换成虚拟列表 | 手工重建下拉所依赖的部件全部对不上 | 直接复用宿主下拉组件，只改外观 |
 | 0.1.16 | 出现第二个同形状的类名合并函数，同一 chunk 多了非 Hook 的快照读取函数 | 按声明形状匹配到两处 | 取宿主调用点实际在用的那个 |
+| 0.1.17 | 上游移除「部分请求较慢」弹窗 | `inline-file-diff-quiet-review-toast` 失去目标，探测失败 | 退役该补丁，Marker 留在 `inline-file-diff` 的 `LEGACY_MARKERS` |
+| 0.1.17 | 聊天 Markdown 出现第二个同形导出（同含 `toLowerCase():`） | `resolveImportedAlias` 命中两处 | 追加 ``startsWith(`//`)`` 特征收窄 |
+| 0.1.17 | i18n 条件存储 `getWritableConditionStore` 改名 `getConditionStore` | 托盘语言取值落回默认，注入出现未声明引用 `activeLocale` | 两种声明都识别，缺失时才回退默认 |
+| 0.1.17 | 托盘关闭路径的 `yield* requestDesktopShutdownAndWait()` 变为 `const shutdown = ...` | 退出锚点落空 | 锚点两种写法都接受 |
+| 0.1.17 | 额度环：`usage` 对象不再带 `providers`，`worstHostPressure` 消失，`canAttach` 变复合条件 | 额度环锚点、负载降级判断落空 | `providers` 改从模型选择对象取；压力降级为可选并回落 `pressure.cpu`；复合条件加括号后复用 |
+| 0.1.17 | 侧栏头部搜索框新增 `onSearchFocus`，最近搜索挪走 | 补丁重建的搜索框丢失焦点回调 | 解构并透传 `onFocus`，输入框加 `dir:"auto"` |
+| 0.1.17 | 新会话托架新增 `machineLocked`，与 `envLocked` 分开 | 环境切换和分支选择器的锁定判断不一致 | 可选捕获，`canSwitchEnv` 同时受两者约束 |
+| 0.1.17 | 浮窗壳不再接收 `previewSessions` / `desktopByTabId` / `previewRuntimeTabId`，新增 `threadRef` | 面板拿不到预览会话 | 壳属性三选一匹配；运行时只在有值时透传，并把 `threadRef` 加进依赖 |
+| 0.1.17 | 内置浏览器「打开」回调可内联在 `.then(...)` 里 | 命名回调假设落空 | 用括号配对定位调用，包装命名或内联两种处理函数 |
+| 0.1.17 | 文件树原生开关处理器尾部多出 `settleFileReveal` 调用 | 开关锚点落空 | 锚点尾部允许任意附加语句 |
+| 0.1.17 | `DiffPanel` 在选区之前多出一个 `let X=hook(a,b),Y=` 查询 | 宽松的「检查点尾部」锚点命中它，`t3GitMode` 在 `let` 之前被读取，Diff 面板一打开就报 `Cannot access 't3GitMode' before initialization`。探测和单元测试都通过，只有真实浏览器能暴露 | 优先匹配后面紧跟 keep-last 缓存 `Y=cache(key,X.data,X.error===null)` 的查询，并断言锚点位于选区之后；用 e2e 点开 Diff 验证 |
+| 0.1.17 | 时间线「+N −M」计数格式化器从模块级函数变成组件内局部 `r=new Intl.NumberFormat(..).format` | 桥接在模块作用域里引用同名 `r`，实际是 Vite preload 助手，调用即抛 `e is not a function`，整个对话区空白 | 桥接前确认名字是模块级绑定（顶层声明或非 preload 的导入）；格式化器取不到时运行时退回 `Intl.NumberFormat` |
+| 0.1.17 | 时间线工作行图标槽的类名 `w-6` 变 `min-w-6`，槽与内框都带 24px 最小宽 | 主题里 16px 的覆盖落空，「已工作」标签与首个图标错位 4px | 选择器同时匹配两种类名并重置 `min-width`；主题 CSS 总长不能超过 100000 字符，超出时整份主题被静默丢弃 |
+| 0.1.17 | `ReadOnlyThreadTimeline` 行声明尾部多出无初值声明符 | 时间线行数统计锚点落空 | 尾部声明符允许有无初值 |
 
 ### 8. 常见失败对照
 
@@ -310,7 +324,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 
 覆盖 5 个功能包、22 个通用补丁、1 个 macOS 独立模式专用补丁，以及安装与恢复入口。宿主能力列到增强层改变的入口或行为。验收时可按编号反馈问题，附上界面语言、窗口宽度、主题和复现步骤。**E2E** 指隔离 Windows 环境中使用真实 T3 前端和本地测试服务发起的交互。**自动** 指仓库的构建、组件、模拟或契约断言。**待验** 指还需要在对应界面、平台或真实数据下操作。组合场景只记已断言的部分。
 
-各模块页与本页合计 109 项。自动与 E2E 项已在 T3 Code 0.1.16 构建产物上重跑；标“历史”的记录取自 0.1.14。隔离验收的常规视口为 1440 × 900，窄窗为 720 × 800，设备像素比为 1，用本地模拟服务和临时 Git 仓库构造可重复的会话和文件变化。原生桌面能力与视觉验收另按对应条目核对。
+各模块页与本页合计 108 项。自动与 E2E 项已在 T3 Code 0.1.17 构建产物上重跑；标“历史”的记录取自 0.1.14。隔离验收的常规视口为 1440 × 900，窄窗为 720 × 800，设备像素比为 1，用本地模拟服务和临时 Git 仓库构造可重复的会话和文件变化。原生桌面能力与视觉验收另按对应条目核对。
 
 各功能的编号、操作和证据见[各模块页](../README.md#模块文档)。下表是没有单独模块页的安装与平台项。
 
@@ -326,7 +340,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | E11 | `uninstall` / `restore` | 还原原包与主题；可选保留主题、清理备份或配置 | 自动事务覆盖；生产安装待验 |
 | E12 | Linux 安装 | AppImage 独立配置或共享数据、端口、桌面入口、解包版 | 自动构建和事务；发行版实机待验 |
 | E13 | macOS 安装 | 独立签名副本、数据隔离或共享、托盘退出全屏 | 自动构建和事务；系统签名与实机待验 |
-| E14 | 兼容性 | Windows 双档、Linux/macOS 合并单档、旧版锚点与未知新版语义适配 | 0.1.16 构建、跨平台归档和模拟新版自动；旧版本不保证 |
+| E14 | 兼容性 | Windows 双档、Linux/macOS 合并单档、旧版锚点与未知新版语义适配 | 0.1.17 构建、跨平台归档和模拟新版自动；旧版本不保证 |
 | E19 | Windows 安装器与双归档 | 交互安装、应用锁检测、跨归档写入失败回滚；单档模式提示跳过的补丁 | 自动路由与事务；交互安装实机待验 |
 | E20 | Linux → 桌面启动器 | AppImage 独立启动器、可选端口与数据目录，卸载清理对应启动入口 | 自动构建与事务；桌面菜单待验 |
 | E21 | macOS → 独立副本和数据 | 复制并重签，独立目录与官方版共存；共享模式可恢复原主题 | 自动路由、构建及事务；签名启动待验 |
