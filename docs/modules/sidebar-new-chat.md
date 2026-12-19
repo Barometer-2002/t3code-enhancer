@@ -6,7 +6,7 @@
 
 重写 T3 Code 侧栏头部：把搜索框与新聊天入口整合成一套 32px 行节奏的头部，同时保留宿主原有的项目操作、搜索状态、快捷键与结果列表逻辑。
 
-- 补丁：`lib/patches/sidebar-new-chat.cjs`（Marker `T3_SIDEBAR_NEW_CHAT_V8`）
+- 补丁：`lib/patches/sidebar-new-chat.cjs`（Marker `T3_SIDEBAR_NEW_CHAT_V9`）
 - 目标：`main-*.js`（`APP_SHELL` 语义指纹）
 - 归属 Pack：`workspace`
 
@@ -42,6 +42,7 @@
 - 目标指纹：`APP_SHELL` + `includes: ["Clear thread search", "sidebar-thread-search-results"]`。
 - 关键局部：`onClearSearch`、`searchInputRef`、`newThreadDisabled`、`newThreadShortcutLabel`、`showNewThreadInProjectHint`。
 - 若新版把搜索框换成非 `nativeInput` 组件，`inputMatch` 会失配；应更新结构谓词，不要写死组件名。
+- 0.1.17：头部列表有 3 到 5 个子节点；搜索框新增 `onSearchFocus` 回调（重建的输入框要解构并透传 `onFocus`），最近搜索移出了头部。
 
 ## 6. 测试映射
 

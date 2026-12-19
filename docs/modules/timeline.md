@@ -73,6 +73,7 @@
 - 整轮改动卡：两个共用同一宿主组件的最终回复元信息挂载点，其中一个为 `alwaysVisible`。同时核对检查点汇总、`selectTurn` 与右侧面板的 `open` 动作。
 - 摘要补丁：`session-logic` 中的路径键数组、`extractFn`、`We` 计数函数、`V` 工具输入提取器、`Be` 读取详情提取器。
 - 新增/改名路径字段时，必须同时更新摘要补丁的 `T3_PATH_KEYS` 与运行时 `t3NormFilePath`。
+- 0.1.17：聊天 Markdown 出现第二个同形导出，`resolveRelPath` 的谓词要再加 ``startsWith(`//`)`` 才唯一；行声明尾部多出无初值的声明符。
 
 ## 6. 测试映射
 

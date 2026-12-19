@@ -117,6 +117,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 - 关键锚点：`thread-details-usage-heading`、`thread-details-context-heading`、`onModelPickerOpenChange`、`providerInstanceEntries`、`data-chat-composer-form`、`usage:{providerInstanceId:...}`。
 - 跨 chunk 依赖：`utils`、`entities`、`queries`、`runtime`、`useSettings`、`useNowMinute`、`UsageLimits`、`timestampFormat`、`popover`、`rightPanelStore`、`pullRequests` 等。
 - 失效时优先修语义谓词与 `targetSpec.includes`，不要改回硬编码导出别名。
+- 0.1.17：`usage` 对象不再带 `providers`（改从模型选择对象取）；`worstHostPressure` 消失（可选，运行时回落 `pressure.cpu`）；附件按钮的 `canAttach` 变成 `X&&!editorState.freezesEditor` 复合条件（加括号后再传）；Pace 标签表可能是逗号链里的 `,X={ahead:`，而不是独立的 `var` 声明。
 
 ## 6. 测试映射
 
