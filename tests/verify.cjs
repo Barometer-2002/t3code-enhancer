@@ -1636,6 +1636,15 @@ function verifyUsageRingsUX(asar) {
   const hostKeys = hostDestructure[1].split(",").map((s) => s.trim()).filter((s) => s && !s.includes("="));
   assert(hostKeys.length > 40, "Host contract unexpectedly small");
   for (const key of hostKeys) assert(bridgeBindings[key], `Usage-rings bridge does not bind host key ${key}`);
+  // 0.1.17 hosts stopped passing `providers` to the usage-details component and read them from
+  // `environmentId` themselves. The runtime then needs the same atom lookup; without it the details
+  // panel gets `providers === undefined` and the resolver throws ("reading 'find'") in the real app.
+  const [archiveMajor, archiveMinor, archivePatch] = (getAsarAppVersion(asar) || "0.1.17").split(/[.-]/).map(Number);
+  if (archiveMajor > 0 || archiveMinor > 1 || (archiveMinor === 1 && archivePatch >= 17)) {
+    assert.match(bridgeBindings.detailsProvidersAtom || "", /^[\w$]+(?:\.[\w$]+)*\.providersValueAtom$/, "usage-rings bridge must bind the host providers atom factory for the details panel");
+    assert.match(bridgeBindings.detailsUseAtomValue || "", /^[\w$]+$/, "usage-rings bridge must bind the host useAtomValue for the details panel");
+    assert.match(bridgeBindings.detailsFilterProviders || "", /^[\w$]+$/, "usage-rings bridge must bind the host cwd provider filter for the details panel");
+  }
   const paceTable = chat.match(/(?:\b(?:var|let|const)\s+|,)([\w$]+)=\{ahead:[^{}]*?`Ahead of pace`/);
   assert(paceTable, "Missing the host pace label table");
   assert.equal(bridgeBindings.paceLabels, paceTable[1], "paceLabels must be the host pace label table");
@@ -1835,6 +1844,9 @@ function verifyUsageRingsUX(asar) {
   let findEffortTraitImpl = () => ({ effort: { kind: "select", descriptor: { id: "reasoning", defaultValue: "medium" } } });
   let findSpeedTraitImpl = () => ({ speedSelect: null, fastToggle: null });
   let getSelectChoicesImpl = () => [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }, { id: "max", label: "Max" }];
+  let resolveAccountLimitsImpl = () => null;
+  const detailsProviderFixture = { instanceId: "codex", driver: "codex", usageLimits: { windows: [] } };
+  let detailsFilterCwd;
   const host = {
     React,
     jsx,
@@ -1856,7 +1868,7 @@ function verifyUsageRingsUX(asar) {
     formatDuration: (_ms, fmt) => (typeof fmt === "function" ? fmt("2h:eyJkYXlzIjowLCJob3VycyI6Mn0=") : "2h"),
     formatTimestamp: () => "12/1 23:44",
     paceLabels: { ahead: "Ahead of pace", on: "On pace", under: "Under pace" },
-    resolveAccountLimits: () => null,
+    resolveAccountLimits: (...args) => resolveAccountLimitsImpl(...args),
     getLimitsUnavailable: () => null,
     getWindowLeftPct: (w) => Math.max(0, 100 - (w.usedPercent ?? 0)),
     getWindowPace: () => paceMock,
@@ -1901,10 +1913,63 @@ function verifyUsageRingsUX(asar) {
     connectionPresentationsAtom: "t3e-connection",
     worstHostPressure: () => "none",
     formatHostBytes: (bytes) => `${bytes}B`,
+    // 0.1.17 usage-details provider lookup (mirrors `filter(useAtomValue(ns.providersValueAtom(env))??[], cwd)`).
+    detailsProvidersAtom: (environmentId) => `t3e-providers:${environmentId}`,
+    detailsUseAtomValue: (atom) => (atom === "t3e-providers:env-local" ? [detailsProviderFixture] : undefined),
+    detailsFilterProviders: (providers, cwd) => {
+      detailsFilterCwd = cwd;
+      return providers;
+    },
     preventDefault: () => {},
   };
   Object.assign(sandbox, loadRuntimeModule("usage-rings-ui", sandbox).exports.createUsageRingsRuntime(host));
 
+  // 0.1.17 regression (real desktop crash): the host details component stopped receiving `providers`
+  // and reads them from `environmentId`/`cwd` itself. Reading `props.providers` made the resolver throw
+  // "Cannot read properties of undefined (reading 'find')" and blanked the whole thread view.
+  {
+    let resolveCall = null;
+    resolveAccountLimitsImpl = (...args) => {
+      resolveCall = args;
+      if (!Array.isArray(args[1])) throw new TypeError("Cannot read properties of undefined (reading 'find')");
+      return { accounts: [{ instanceId: "codex", limits: { windows: [{ id: "five_hour", label: "5h", usedPercent: 30, windowMinutes: 300 }] } }] };
+    };
+    memoSlots.length = 0;
+    memoCursor = 0;
+    const detailsTree = sandbox.T3DetailsUsageRings({
+      providerInstanceId: "codex", sources: [], environmentId: "env-local", cwd: "/work", model: "gpt-6",
+    });
+    assert(detailsTree, "0.1.17 usage details must render from environmentId without props.providers");
+    assert.equal(resolveCall?.[1]?.[0], detailsProviderFixture, "usage details must resolve providers through the host atom lookup");
+    assert.equal(detailsFilterCwd, "/work", "usage details must pass cwd to the host provider filter");
+    assert.equal(resolveCall?.[4], "gpt-6", "usage details must pass the thread model to resolveAccountLimits");
+
+    // Older hosts still pass props.providers: use them as-is, skip the atom lookup result.
+    const legacyProviders = [{ instanceId: "codex", driver: "codex" }];
+    memoSlots.length = 0;
+    memoCursor = 0;
+    sandbox.T3DetailsUsageRings({ providerInstanceId: "codex", providers: legacyProviders, sources: [], environmentId: "env-local" });
+    assert.equal(resolveCall?.[1], legacyProviders, "explicit props.providers must win over the atom lookup");
+
+    // A resolver failure or missing sources must degrade to an empty card, never throw during render.
+    resolveAccountLimitsImpl = () => {
+      throw new Error("host resolver changed");
+    };
+    memoSlots.length = 0;
+    memoCursor = 0;
+    assert.doesNotThrow(
+      () => sandbox.T3DetailsUsageRings({ providerInstanceId: "codex", providers: legacyProviders }),
+      "usage details must survive a throwing host resolver"
+    );
+    memoSlots.length = 0;
+    memoCursor = 0;
+    assert.equal(
+      sandbox.T3DetailsUsageRings({ providerInstanceId: "codex", sources: [] }),
+      null,
+      "usage details must render nothing when no providers can be resolved"
+    );
+    resolveAccountLimitsImpl = () => null;
+  }
   // Machine-load rings must render the CPU / memory / disk rows from the 0.1.14 host atoms.
   const machineLoadTree = sandbox.T3DetailsMachineLoadRings({ environmentId: "env-local" });
   const machineLoadJson = JSON.stringify(machineLoadTree);

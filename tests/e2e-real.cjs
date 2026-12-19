@@ -158,6 +158,19 @@ async function run() {
       return result.result.value;
     };
     await page("Runtime.enable");
+    // Client settings, off by default: real users turn them on, and they are what mount the usage and machine
+    // load cards in the thread details panel (the 0.1.17 crash only happened with usage on). Seed them before
+    // the app reads localStorage.
+    await page("Page.enable");
+    await page("Page.addScriptToEvaluateOnNewDocument", { source: `try {
+      const key = "t3code:client-settings:v1";
+      const settings = JSON.parse(localStorage.getItem(key) || "{}");
+      if (settings.threadDetailsUsageEnabled !== true || settings.threadDetailsItems?.machineLoad !== true) {
+        settings.threadDetailsUsageEnabled = true;
+        settings.threadDetailsItems = { ...(settings.threadDetailsItems || {}), machineLoad: true };
+        localStorage.setItem(key, JSON.stringify(settings));
+      }
+    } catch {}` });
     await page("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await page("Page.navigate", { url });
     // 0.1.15 shows a first-run agent setup screen before the app shell.
@@ -337,6 +350,21 @@ async function checkWorkspace(evaluate, page, project) {
     console.log(layout + ": 14 theme/appearance combinations passed");
   }
   await matrix("single");
+  // 0.1.17 regression (real desktop crash): the host usage-details component stopped receiving `providers`, so
+  // the replaced T3DetailsUsageRings threw "Cannot read properties of undefined (reading 'find')" on first
+  // render and blanked the thread view. The details panel is open on a new chat; with threadDetailsUsageEnabled
+  // it must mount the usage card (session and 7d windows with percentages) instead of crashing.
+  await until("thread details usage card", () => evaluate(`(() => {
+    const details = document.querySelector('[data-workspace-area="details"]');
+    return !!document.getElementById('thread-details-usage-heading') && !!details
+      && /\\b7d\\b/.test(details.textContent) && /\\d+%/.test(details.textContent);
+  })()`));
+  // The machine-load card reads host resource atoms whose shape changed in 0.1.17 (cpu/io pressure split).
+  await until("thread details machine load card", () => exists("#thread-details-machine-load-heading"));
+  assert(
+    await evaluate("!document.body.innerText.includes('Something went wrong')"),
+    "Thread details crashed the thread view (usage limits or machine load)"
+  );
   // The tray reuses the host project dropdown: it must open from the pill, list the project and close again.
   await click(".t3e-nc-tray [data-draft-project-trigger]");
   await until("project dropdown", () => evaluate(`(() => {
