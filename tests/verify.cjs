@@ -1667,6 +1667,24 @@ function verifyUsageRingsUX(asar) {
     assert(local, `${key} import does not match an export`);
     assert.match(getTopLevelDeclSource(chunk, local), shape, `${key} is bound to the wrong host export`);
   }
+  // 0.1.17+ hosts expose the instance badge rule (several accounts of one driver / accent colour show initials on
+  // ProviderIcon). The runtime forwards it instead of tagging by itself, so both must bind to the real host functions.
+  if (archiveMajor > 0 || archiveMinor > 1 || (archiveMinor === 1 && archivePatch >= 17)) {
+    const badgeRules = {
+      shouldShowInstanceBadge: /^function [\w$]+\(([\w$]+),[\w$]+\)\{if\([\w$]+\(\1\.accentColor\)\)return!0;[\s\S]*\+\+[\w$]+>1\)return!0;return!1\}$/,
+      getInstanceBadgeText: /^function [\w$]+\(([\w$]+),[\w$]+\)\{let [\w$]+=[\w$]+\(\1\.displayName\)[\s\S]*new Set\([\s\S]*\.entries\(\)[\s\S]*\.instanceId===[\w$]+\.instanceId\)return /,
+    };
+    for (const [key, shape] of Object.entries(badgeRules)) {
+      assert(bridgeBindings[key], `usage-rings bridge must bind the host ${key} (instance badge rule)`);
+      const imp = chatImports.find((item) => item.specifiers.some((s) => s.local === bridgeBindings[key]));
+      assert(imp, `${key} must be imported from a host chunk`);
+      const imported = imp.specifiers.find((s) => s.local === bridgeBindings[key]).imported;
+      const chunk = entryText(asar, asar.byKey.get(path.posix.join("apps/server/dist/client/assets", path.posix.basename(imp.specifier))));
+      const local = parseExports(chunk).find((ex) => ex.exported === imported)?.local;
+      assert(local, `${key} import does not match an export`);
+      assert.match(getTopLevelDeclSource(chunk, local), shape, `${key} is bound to the wrong host export`);
+    }
+  }
   // Verify useModelTraits binds to the controller hook (returning selectValue/changeSelect/changeBoolean), not the pure resolver
   const traitsImp = chatImports.find((imp) => imp.specifiers.some((s) => s.local === bridgeBindings.useModelTraits));
   assert(traitsImp, `useModelTraits (${bridgeBindings.useModelTraits}) must be imported from host utils`);
@@ -1890,6 +1908,9 @@ function verifyUsageRingsUX(asar) {
     findSpeedTrait: (...args) => findSpeedTraitImpl(...args),
     getSelectChoices: (...args) => getSelectChoicesImpl(...args),
     isProviderReady: () => true,
+    // Stand-ins for the host badge rule: same driver with a sibling shows a badge, text comes from the host.
+    shouldShowInstanceBadge: (entry, entries) => entries.some((other) => other !== entry && other.driverKind === entry.driverKind),
+    getInstanceBadgeText: (entry) => "HB-" + entry.instanceId,
     useAtomValue: (atom) => {
       if (atom === "t3e-resources") {
         return {
@@ -1970,6 +1991,7 @@ function verifyUsageRingsUX(asar) {
     );
     resolveAccountLimitsImpl = () => null;
   }
+
   // Machine-load rings must render the CPU / memory / disk rows from the 0.1.14 host atoms.
   const machineLoadTree = sandbox.T3DetailsMachineLoadRings({ environmentId: "env-local" });
   const machineLoadJson = JSON.stringify(machineLoadTree);
@@ -2750,6 +2772,13 @@ function verifyUsageRingsUX(asar) {
   assert.equal(modelListScans, 1, "Opening the model view scans the active catalog once");
   const agChip = findNodes(tree, (n) => n.props && n.props.className?.includes("t3e-harness-chip") && JSON.stringify(n).includes("Antigravity2"))[0];
   assert(agChip, "Must render Antigravity2 harness chip");
+  // Multi-account marker: chips and the trigger hand the host's badge decision straight to ProviderIcon.
+  const chipIcons = findNodes(tree, (n) => n.type === "Yd" && n.props?.size === "compact" && n.props?.className === "h-4");
+  assert(chipIcons.length >= 3, "harness chips and the model trigger must render the host ProviderIcon with the official compact props");
+  const agIcon = findNodes(agChip, (n) => n.type === "Yd")[0];
+  assert.equal(agIcon?.props?.showBadge, true, "several accounts of one driver must ask the host ProviderIcon for its badge");
+  assert.equal(agIcon?.props?.badgeText, "HB-ag-2", "badge text must be the one the host rule returns");
+  assert.equal(agIcon?.props?.indicatorBackground, "var(--popover)");
   agChip.props.onClick();
   tree = renderControls();
   const quotaBar = findNodes(tree, (n) => n.props && n.props.className === "t3e-harness-quota")[0];
@@ -3475,6 +3504,15 @@ function verify014Contracts(verifiedAsar) {
   assert.deepEqual([...ordered].map((item) => item.instanceId), ["c", "a", "b"], "saved provider order must win and keep new providers");
   assert.deepEqual([...rings.t3MoveProvider(["a", "b", "c"], "c", "a")], ["c", "a", "b"]);
   assert.deepEqual([...rings.t3MoveProvider(["a", "b", "c"], "a", "c")], ["b", "c", "a"]);
+  // Multi-account marker reuses the host icon rule: the runtime only forwards the host's badge predicate and
+  // text to ProviderIcon and must not grow its own tag logic or styling again.
+  {
+    const ringsSource = runtimeText("usage-rings-ui");
+    assert(!ringsSource.includes("t3e-acct-tag") && !ringsSource.includes("t3AccountTags"), "account markers must come from the host ProviderIcon badge, not a custom tag");
+    assert(/shouldShowInstanceBadge\(entry, rawEntries\)/.test(ringsSource) && /getInstanceBadgeText\(entry, rawEntries\)/.test(ringsSource), "runtime must ask the host badge rule with the full instance list");
+    assert(/showBadge,\s*badgeText,/.test(ringsSource) && /size: "compact"/.test(ringsSource), "runtime must pass the host badge props to ProviderIcon");
+    assert.equal((ringsSource.match(/jsx\(ProviderIcon,/g) || []).length, 2, "trigger and harness chips must both render the host ProviderIcon through providerIconProps");
+  }
   assert(css.includes('[data-work-entry-id] > div.pb-2.ms-1'), "theme must neutralize the duplicate outer WorkRow panel frame");
   assert(css.includes("[data-pull-request-summary-section]"), "theme must style the 0.1.14 pull-request summary card");
   assert(css.includes("--diffs-line-height"), "theme must keep the code/diff line-height variable");

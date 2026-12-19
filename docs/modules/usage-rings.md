@@ -6,7 +6,7 @@
 
 `usage-rings` 是体量最大的模块：把 T3 Code 的原生输入框底栏升级为 ChatGPT / Codex 风格的 `+` 菜单、常驻权限、合一模型/思考深度面板、`5h/7d` 双环额度、上下文占比与实时 `tok/s` 统计。
 
-- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V44`）
+- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V46`）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（约 5,000 行，零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ChatView-*.js`
 - 归属 Pack：`composer`
@@ -28,6 +28,7 @@
 ### 2.3 合一模型 / 思考深度面板
 
 - 模型按钮与思考深度按钮合并为一个控件组：`[ 图标 模型名 ]` + `[ ▂▄▆ High ]`。
+- **多账号标记（复用官方图标规则）**：模型按钮和 Harness 网格的供应商图标直接用宿主 `ProviderIcon` 的 `showBadge` / `badgeText`，是否显示、显示什么都由宿主的两个函数决定，运行时只转发：`shouldShowInstanceBadge(entry, entries)`（同一 driver 有两个及以上账号，ACP 还要同 agent；或实例配了强调色）和 `getInstanceBadgeText(entry, entries)`（官方首字母算法：`baro` → `BA`、`Work Codex` → `WC`，重名时自动消歧）。图标 props 与官方选择器一致（`size: "compact"`、`className: "h-4"`、`indicatorBackground`）。补丁用 `optionalModernAlias` 解析这两个函数；解析不到就不注入，运行时不显示角标。
 - 选择模型面板：2×2 Harness 网格（超过 4 个可展开）、模型搜索、按 Claude / Codex 切换额度视图、访问权限切换、思考深度直达。
 - 思考深度面板：可点击/拖拽/键盘吸附的分段滑块；最高档点亮蓝紫星空流光并联动加速开关；右侧一键恢复默认。
 - **速度档位**：模型与推理弹窗显示当前模型支持的 Standard / Fast / Ultrafast；Fast 实心单闪电，Ultrafast 紫色双闪电；只支持两档的模型继续显示两档。解析逻辑：`t3ClassifySpeedTier()` / `t3ResolveSpeedOptions()`。
@@ -166,3 +167,4 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 | B22 | 会话详情 → 上下文 | 查看已用、缓存读取、推理输出、窗口上限与剩余；与底栏当前上下文一致 | 自动；真实会话逐项对账待验 |
 | B23 | 统计卡 → 完成轮次 | 完成后切换到末轮或近期速度，显示最近与平均缓存命中；无来源字段时隐藏或显示占位 | 自动；真实费用、近期统计和空数据待验 |
 | B24 | 会话详情 → 用量限制（0.1.17） | 打开右侧会话详情（含新建会话草稿线程），用量限制卡正常显示 5h/7d 环形图，不出现 “Something went wrong” | 自动（沙箱 + 真实浏览器 e2e 打开详情面板）；真实桌面待验 |
+| B25 | 模型按钮与 Harness 网格 → 多账号标记 | 同一供应商有两个及以上账号时，图标与官方模型选择器一样带首字母角标（`baro` → `BA`）；单账号且无强调色的供应商不显示；浅色与深色均可读 | 自动（宿主函数绑定与真实浏览器渲染）；真实多账号界面待验 |
