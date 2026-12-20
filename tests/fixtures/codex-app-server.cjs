@@ -22,12 +22,14 @@ const clock = () => Math.floor(Date.now() / 1000);
 const send = message => process.stdout.write(JSON.stringify(message) + "\n");
 const notify = (method, params) => send({ method, params });
 const turn = { id: turnId, items: [], status: "inProgress", startedAt: clock() };
+// A second, tool-body turn ("Run the fixture tool-bodies turn.") produces the expanded bodies the theme must card.
+const bodiesTurn = { id: "turn-e2e-bodies", items: [], status: "inProgress", startedAt: clock() };
 
-async function emitItem(item, done = {}, changeFile) {
-  notify("item/started", { threadId, turnId, startedAtMs: Date.now(), item });
+async function emitItem(item, done = {}, changeFile, itemTurnId = turnId) {
+  notify("item/started", { threadId, turnId: itemTurnId, startedAtMs: Date.now(), item });
   await delay(90);
   changeFile?.();
-  notify("item/completed", { threadId, turnId, completedAtMs: Date.now(), item: { ...item, ...done } });
+  notify("item/completed", { threadId, turnId: itemTurnId, completedAtMs: Date.now(), item: { ...item, ...done } });
 }
 
 async function runTurn() {
@@ -67,6 +69,37 @@ async function runTurn() {
   notify("turn/completed", { threadId, turn: { ...turn, status: "completed", completedAt: clock() } });
 }
 
+// Task list (plan update), a command with the host's own output card, an MCP tool call with arguments and a JSON
+// result, and a reasoning body: the four kinds of expanded body whose frame and edge the theme has to get right.
+async function runBodiesTurn() {
+  const id = bodiesTurn.id;
+  notify("turn/started", { threadId, turn: bodiesTurn });
+  await delay(300);
+  notify("turn/plan/updated", { threadId, turnId: id, explanation: null, plan: [
+    { step: "Frame bodies without a card", status: "completed" },
+    { step: "Align every card on the same edge", status: "inProgress" },
+    { step: "Keep one frame around host cards", status: "pending" },
+  ] });
+  await delay(150);
+  await emitItem({ type: "commandExecution", id: "bodies-command", command: "git status --short", cwd: project, status: "inProgress",
+    commandActions: [{ type: "unknown", command: "git status --short" }] },
+  { status: "completed", exitCode: 0, durationMs: 80, aggregatedOutput: " M sample-e2e.txt\n" }, undefined, id);
+  await emitItem({ type: "mcpToolCall", id: "bodies-mcp", server: "workspace", tool: "grep", status: "inProgress",
+    arguments: { pattern: "ms-1", path: "docs/modules/theme.md", output_mode: "content" }, result: null, error: null },
+  { status: "completed", durationMs: 40, result: { content: [{ type: "text", text: JSON.stringify({ numFiles: 0, numLines: 2 }, null, 2) }], structuredContent: null } }, undefined, id);
+  const thought = "**Checking the edges**\n\nThe card starts at the icon column and the thinking text at the label column.";
+  notify("item/started", { threadId, turnId: id, startedAtMs: Date.now(), item: { type: "reasoning", id: "bodies-thought", summary: [], content: [] } });
+  notify("item/reasoning/summaryTextDelta", { threadId, turnId: id, itemId: "bodies-thought", summaryIndex: 0, delta: thought });
+  notify("item/completed", { threadId, turnId: id, completedAtMs: Date.now(), item: { type: "reasoning", id: "bodies-thought", summary: [thought], content: [] } });
+  await delay(150);
+  const finalId = "final-bodies";
+  const text = "Tool bodies completed.";
+  notify("item/started", { threadId, turnId: id, item: { type: "agentMessage", id: finalId, text: "" } });
+  notify("item/agentMessage/delta", { threadId, turnId: id, itemId: finalId, delta: text });
+  notify("item/completed", { threadId, turnId: id, item: { type: "agentMessage", id: finalId, text } });
+  notify("turn/completed", { threadId, turn: { ...bodiesTurn, status: "completed", completedAt: clock() } });
+}
+
 function threadResult(params) {
   if (fs.realpathSync(params.cwd || project) !== project) throw new Error("Unexpected fixture working directory");
   return {
@@ -92,12 +125,13 @@ const methods = {
   "skills/list": () => ({ data: [{ cwd: project, errors: [], skills: [] }] }),
   "thread/start": threadResult,
   "thread/resume": threadResult,
-  "turn/start": () => {
-    setTimeout(() => runTurn().catch(error => {
+  "turn/start": params => {
+    const bodies = /tool-bodies/i.test(JSON.stringify(params?.input ?? ""));
+    setTimeout(() => (bodies ? runBodiesTurn() : runTurn()).catch(error => {
       console.error(error.message);
       process.exit(1);
     }), 100);
-    return { turn };
+    return { turn: bodies ? bodiesTurn : turn };
   },
 };
 
