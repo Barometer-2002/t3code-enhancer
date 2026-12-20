@@ -76,7 +76,7 @@
   - `--cx-*` 变量是否仍被正确继承。
 - 选择器优先级：官方 token > 稳定 `data-*` > 结构选择器 > 短类名。禁止新增 `.css-xxxx` / 混淆类名。
 - `--official` 的 Layer 1 提取必须始终保持可通过 `extractOfficialTheme()` 的测试。
-- 0.1.17：时间线工作行图标槽的类名 `w-6` 变成 `min-w-6`，图标槽的 16px 覆盖改为同时匹配两种类名并重置 `min-width`。为了不超过 100000 字符上限，这几条规则写成了紧凑单行；v0.2.7 的主题 CSS 长度为 99885（修复双层框时一度加到 100049 而被宿主整份丢弃，所以画框/清理规则改用选择器列表，活动树区段的声明块也折成了单行；`tests/verify.cjs` 的长度断言必须保持 `< 100000`，不能放宽）。
+- 0.1.17：时间线工作行图标槽的类名 `w-6` 变成 `min-w-6`，图标槽的 16px 覆盖改为同时匹配两种类名并重置 `min-width`。为了不超过 100000 字符上限，这几条规则写成了紧凑单行；源文件 CSS 长度为 99885（修复双层框时一度加到 100049 而被宿主整份丢弃，所以画框/清理规则改用选择器列表，活动树区段的声明块也折成了单行）。之后安装时再压缩一次，宿主实际拿到约 91.9K；`tests/verify.cjs` 的长度断言按压缩后的长度算，必须保持 `< 100000`，不能放宽。
 - 所有 `font-size` 使用 rem 或 `var(--font-size-code, …)`，禁止新增小数 px 字号；`@media` 断点不受此限制。
 
 ## 7. 测试映射
@@ -95,7 +95,7 @@
 - Layer 1 写入增强类名会导致 `--official` 主题混入无效选择器，必须评审。
 - 用户自制主题与官方主题可能同名；托管识别只能靠元数据/哈希，不能靠变量名弱匹配。
 - 深色主题下 `--cx-*` 的透明度叠层要单独复核，不能直接复用浅色值。
-- 宿主会静默丢弃超过 100000 字符的主题 CSS。当前长度接近上限，新增规则前要先腾空间。
+- 宿主会静默丢弃超过 100000 字符的主题 CSS。安装时 `compactThemeCss` 会去掉注释（保留 LAYER 边界注释）并折叠空白，所以上限按压缩后的长度算，源文件可以更长；当前压缩后约 91.9K，余量约 8K。
 
 ## 设计规范
 
@@ -344,7 +344,7 @@ Codex 的 SVG 图标以 `viewBox 24` 为主，`strokeWidth` 分布（本次统�
 - **灰度抗锯齿**：`body { will-change: transform; }`。Windows 上 Chromium 对合成层用灰度渲染，不用改 Electron 启动参数。这条同时让 `body` 成为 `position: fixed` 的包含块；隔离窗口实测 `body` 与视口同尺寸、页面不滚动，固定定位的落点不变。
 - **像素对齐**：15px 根字号下 rem 内边距是小数（`px-1` = 3.75px），字形落在亚像素位置会改变抗锯齿。`.chat-content-lane` 的左外边距向下取整，行内边距固定 4px。
 - **颜色**：过程色 `rgba(19,29,43,.49412)`；占位文字用同色，再给元素加 `opacity: .5`。
-- **长度上限**：宿主 `THEME_CSS_MAX_LENGTH = 100000`，超出时整份主题被静默丢弃。当前长度已贴着上限，`tests/verify.cjs` 有断言。
+- **长度上限**：宿主 `THEME_CSS_MAX_LENGTH = 100000`，超出时整份主题被静默丢弃。上限按安装时压缩后的长度算（`lib/theme-manager.cjs` 的 `compactThemeCss`，`tests/verify.cjs` 有断言）；压缩只动注释和空白，不动 `:`、`>`、`+`、`~`、`(` 之前的空白和字符串。
 
 同日更早的两轮对照（16px 根字号的隔离样例、改动前基线）条件不一致，结论由上表替代。
 
@@ -377,7 +377,7 @@ Codex 的 SVG 图标以 `viewBox 24` 为主，`strokeWidth` 分布（本次统�
 - **分别控制字号**：会话正文用 rem，输入框保留宿主提示词字号设置；代码块和 Shell 用 `var(--font-size-code, 0.75rem)`，Diff 用宿主注入的 `--diffs-font-size`。
 - **灰度抗锯齿**：`body { will-change: transform; }` 让 Windows 走灰度渲染；删掉会回到带彩色边缘的渲染。
 - **像素对齐**：根字号 15px 时 rem 内边距是小数。会话列左外边距取整，行内边距用整数 px。
-- **长度上限**：宿主会静默丢弃超过 100000 字符的主题 CSS。加规则前先看长度。
+- **长度上限**：宿主会静默丢弃超过 100000 字符的主题 CSS。按压缩后的长度算，加规则前用 `node -e` 打印 `getBundledThemeTexts().fullText` 里的 css 长度确认余量。直接拷源文件进宿主的脚本要改用 `getBundledThemeTexts().fullText`。
 - **字体顺序**：不要把 `ui-monospace` / `Cascadia Mono` 排在宿主字体栈之前；`Noto Sans SC` 排在 `Microsoft YaHei UI` 之前。
 - **WorkRow**：折叠时宿主仍渲染空的第二个容器，用 `[data-v2-item-type] > div:nth-child(2):empty { display: none }` 隐藏；展开时 `div.pb-2.ms-1` 外层清零 padding/边框/背景。
 - **侧栏行**：`sidebar-draft-row` / `sidebar-row-folder` 复用 `sidebar-row-card` / `sidebar-row-slim` 的圆角、激活卡片与阴影。
@@ -389,7 +389,7 @@ Codex 的 SVG 图标以 `viewBox 24` 为主，`strokeWidth` 分布（本次统�
 
 - [ ] 新数值有 Codex 依据，或已登记为有意偏离。
 - [ ] 字号使用 rem/变量，无新增小数 px。
-- [ ] 三层边界注释完整；Layer 1 无 `.t3e-*`；CSS 长度小于 100000 字符。
+- [ ] 三层边界注释完整；Layer 1 无 `.t3e-*`；安装后（压缩后）的 CSS 长度小于 100000 字符。
 - [ ] `npm run test:unit` 与 `npm test` 通过；视觉改动补跑 `npm run test:e2e`。
 - [ ] 按[逐项对照规则](#逐项对照规则)记录受影响部件，并注明待验项。
 - [ ] 同步更新 [modules/theme.md](theme.md) 与 §4.3 偏差登记。

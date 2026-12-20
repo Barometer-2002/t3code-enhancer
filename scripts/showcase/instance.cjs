@@ -200,7 +200,8 @@ async function startInstance(variant, options = {}) {
     fs.mkdirSync(themes, { recursive: true });
     fs.mkdirSync(project);
     makeProject(project);
-    if (variant === "after") fs.copyFileSync(path.join(repo, "themes", "chatgpt-app.json"), path.join(themes, "chatgpt-app.json"));
+    // 与安装器一致：写入压缩后的主题（宿主有 100000 字符上限），不是直接拷源文件。
+    if (variant === "after") fs.writeFileSync(path.join(themes, "chatgpt-app.json"), require(path.join(repo, "lib", "theme-manager.cjs")).getBundledThemeTexts().fullText);
     fs.writeFileSync(path.join(home, "userdata", "environment-id"), randomUUID() + "\n");
     const codexHome = path.join(home, ".codex");
     const codexFixture = path.join(root, "codex.cmd");

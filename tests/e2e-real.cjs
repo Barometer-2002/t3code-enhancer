@@ -110,7 +110,8 @@ async function run() {
     git("commit", "-qam", "branch edit");
     fs.writeFileSync(path.join(project, "sample-e2e.txt"), "hello t3code-enhancer\nchanged line\n");
     fs.writeFileSync(path.join(project, "new-feature.ts"), "export const e2e = true;\n");
-    fs.copyFileSync(path.join(repo, "themes", "chatgpt-app.json"), path.join(themes, "chatgpt-app.json"));
+    // 与安装器一致：写入压缩后的主题（宿主有 100000 字符上限），不是直接拷源文件。
+    fs.writeFileSync(path.join(themes, "chatgpt-app.json"), require(path.join(repo, "lib", "theme-manager.cjs")).getBundledThemeTexts().fullText);
     fs.writeFileSync(path.join(themes, "..", "environment-id"), randomUUID() + "\n");
     const codexHome = path.join(home, ".codex");
     const codexFixture = path.join(root, "codex.cmd");
