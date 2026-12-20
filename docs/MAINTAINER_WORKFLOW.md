@@ -185,6 +185,7 @@ AI 或维护者按顺序执行，细节见后面各节。
 2. **保留纯净原版**：安装器会自动保存 `.before-t3code-enhancer` 备份；适配时只读备份或新下载的官方包，不要动用户正在运行的归档。
 3. **记录差异**：先跑 `node cli.cjs status` 与 `node cli.cjs build /tmp/check.asar`，记录哪些补丁 `verified`、哪些 `auto-adapted`、哪些定位失败。
 4. **读上游变更**：T3 Code Release Notes 中与主题、遥测、额度、布局、文件面板、i18n、时间字段相关的改动优先排查。
+5. **先冻结现有补丁集，再改补丁**：动 `lib/patches` / `lib/runtime` 之前，把上一版已发布的补丁集原样冻结：`node scripts/freeze-patchset.cjs <上一版发布 tag> <上一版 T3 Code 版本>`（脚本会核对该提交的 `T3_BASELINE_VERSION`）。冻结目录 `lib/patchsets/<版本>/` 发布后禁止修改，`preflight` 会校验 `MANIFEST.json` 和源提交。之后新版本的适配只改 `lib/patches` 与 `lib/runtime`，不会影响老版本用户。
 
 ### 4. 标准适配流程
 
@@ -206,7 +207,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | 字段 | 含义 | 更新时机 |
 | --- | --- | --- |
 | `originalHash` | 当前基线文件的原始 SHA-256（Tier 1 判定） | 新基线验证通过后更新为新版原始文件哈希 |
-| `knownHashes` | 同一基线的其它平台产物哈希 | 刷新基线时清空；不累积旧版本 |
+| `knownHashes` | 同一基线的其它平台产物哈希 | 刷新基线时清空；旧版本的哈希随冻结补丁集保存（`lib/patchsets/<版本>/`），不在当前补丁里累积 |
 | `targetSpec` | 语义指纹（Tier 2 定位） | 结构变化时更新 `includes` / `anyIncludes` / `preferredRegex` |
 | `marker` / `legacyMarkers` | 注入标记与历史标记 | 注入结构变化时递增 + 旧值入 legacy |
 
@@ -245,6 +246,14 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 
 按 [AGENTS 的测试分层](../AGENTS.md#4-测试分层与修改检查清单)选命令，发版前跑 `node scripts/preflight.cjs --full --e2e`。构建内置的四道门禁见[架构流程 B](ARCHITECTURE.md#32-流程-basar-补丁构建与四道-fail-closed-门禁)。
 
+冻结补丁集门禁：对每个冻结版本的真实官方归档（桌面版 zip 里的 `app.asar`，或 Windows 的 `server.asar` + `app.asar`）跑
+
+```bash
+node tests/verify-patchset.cjs <原版归档>...    # npm run test:patchsets -- <原版归档>...
+```
+
+它检查版本检测命中对应冻结集、补丁取自冻结集并保持冻结时的应用顺序、构建全部 `verified`（命中该版本原版哈希而不是自动适配）、装后状态检查把所有模块识别为已安装且运行时资源校验通过。新冻结一个版本时，还要用 `git archive <发布 tag>` 导出当年的发行包，对同一份归档各构建一次，逐条目比较产物：除 `t3e-build-meta.json` 外必须逐字节一致。
+
 #### 步骤 6：同步文档
 
 按[文档维护](#文档维护)的对照表更新。`npm run preflight` 会校验版本与基线字符串、Marker 映射表和本地链接目标。
@@ -259,6 +268,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 - [ ] `targetSpec` / 锚点变更说明（为什么旧锚点失效、新锚点为什么稳定）；
 - [ ] `MARKER` / `LEGACY_MARKERS` 更新清单；
 - [ ] 外置运行时登记与零 `import` 确认；
+- [ ] 上一版补丁集已冻结到 `lib/patchsets/<版本>/`（`preflight` 校验 `MANIFEST.json` 与源提交），并对该版本真实归档跑过 `node tests/verify-patchset.cjs`；
 - [ ] 测试结果：`test:unit` / `test` / `test:full` / `test:e2e`（注明哪些未跑、为什么）；
 - [ ] 涉及外观时提供[桌面渲染验收](modules/theme.md#桌面渲染验收)记录。分别记录计算样式、隔离回归和两端窗口证据，标明未覆盖的区域；
 - [ ] 文档同步清单；
@@ -342,7 +352,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 | E11 | `uninstall` / `restore` | 还原原包与主题；可选保留主题、清理备份或配置 | 自动事务覆盖；生产安装待验 |
 | E12 | Linux 安装 | AppImage 独立配置或共享数据、端口、桌面入口、解包版 | 自动构建和事务；发行版实机待验 |
 | E13 | macOS 安装 | 独立签名副本、数据隔离或共享、托盘退出全屏 | 自动构建和事务；系统签名与实机待验 |
-| E14 | 兼容性 | Windows 双档、Linux/macOS 合并单档、旧版锚点与未知新版语义适配 | 0.1.17 构建、跨平台归档和模拟新版自动；旧版本不保证 |
+| E14 | 兼容性 | Windows 双档、Linux/macOS 合并单档、旧版锚点与未知新版语义适配 | 0.1.17 构建、跨平台归档和模拟新版自动；0.1.13–0.1.16 为冻结补丁集，由 `verify --unit`（3.8）与 `verify-patchset` 门禁覆盖，逐字节复现当年产物；其它版本只做自动适配尝试 |
 | E19 | Windows 安装器与双归档 | 交互安装、应用锁检测、跨归档写入失败回滚；单档模式提示跳过的补丁 | 自动路由与事务；交互安装实机待验 |
 | E20 | Linux → 桌面启动器 | AppImage 独立启动器、可选端口与数据目录，卸载清理对应启动入口 | 自动构建与事务；桌面菜单待验 |
 | E21 | macOS → 独立副本和数据 | 复制并重签，独立目录与官方版共存；共享模式可恢复原主题 | 自动路由、构建及事务；签名启动待验 |
@@ -376,7 +386,7 @@ node cli.cjs build /tmp/check.asar   # 在副本上试构建，输出 JSON 报�
 4. **清理过时内容**：过时内容直接删除或改写，历史靠 Git。不新建 `*_old`、`*_v2` 文档。
 5. **文档入口**保持 README、架构、各模块和维护升级。新增模块页时更新 README 索引。
 6. **临时性文档有终点**：发布候选记录在发版时删除，更新内容与验收范围写进 Release 说明。
-7. **版本支持**：只支持当前最新正式版，旧版本不保证，不支持 nightly。刷新基线时直接替换哈希，不累积旧值；比基线新的版本允许自动适配尝试，门禁失败即中止。
+7. **版本支持**：当前基线（最新正式版）使用 `lib/patches`，刷新基线时直接替换哈希，不在当前补丁里累积旧值。已经适配并发布过的更早版本，其补丁集在刷新基线之前冻结进 `lib/patchsets/<版本>/`，由版本检测自动切换，行为与当年发布时一致，不随当前补丁演进。既不是当前基线、也没有冻结补丁集的版本（更新的版本、未适配过的旧版本）允许自动适配尝试，门禁失败即中止。不支持 nightly。冻结集的取舍（要不要裁掉最老的）由维护者决定；0.1.14 没有单独发布过，其补丁集取自 0.1.15 适配开始前的最后一个 0.1.14 提交（`c84f884`）。
 8. **证据分级**：自动测试、隔离浏览器、实机窗口分开写，没验的写“待验”。
 
 ## 功能动图录制

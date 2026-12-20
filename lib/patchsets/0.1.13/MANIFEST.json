@@ -1,0 +1,28 @@
+{
+  "version": "0.1.13",
+  "sourceRef": "v0.2.2",
+  "sourceCommit": "1bfed5b7a3dfef00fbdfcc9d50d88ea396d08045",
+  "files": {
+    "asar.cjs": "5eb3266ed4acfb92bd34f793f6c2a4bfb07efdc124b3c17209d5205d01bf01a3",
+    "index.cjs": "5404de9819a8d9f545ab7643ecd89e5b1b3b6cc8fb1e052be05896f80524f51c",
+    "js-ast.cjs": "0f9e62cf38decddef622c72afbe649dc4e5a0d5a95248ae681eb59ac1b644510",
+    "packs.cjs": "5afc71b3a9622c688413d3c3119aa1288839dbdd194ba6c526f3a216dc49ba92",
+    "patches/desktop-tray.cjs": "e958c3033ab72253bae4ee4589145db81c21a113d6ef6dc649ba8ee660879713",
+    "patches/files-changes-explorer.cjs": "61fa5d1f8656cfacea5ba24815f0570523d9ff72711445c83f15a475c0840f49",
+    "patches/inline-file-diff.cjs": "8e16d46892e33bf0013e9f8622dfcfca18ef83a50745edb74fd04a1c4f568e47",
+    "patches/new-chat-layout.cjs": "b1bb43c887a63f945957f51c58441bc3b9e0c13dfc7df16b2d6fb22e93ceb042",
+    "patches/no-telemetry.cjs": "b20f666e6d6c4ff2fef6db4357075f546c863382312cb417309020318530bc53",
+    "patches/sidebar-new-chat.cjs": "d59f608f369072342185d15ec3715325627bde5a59de4875f6b1c5ebdf4bd0ba",
+    "patches/timeline-collapse.cjs": "2ceb3ab9255b61b4278cf3611983a235f68561271d38f71fc5b0cec60592843d",
+    "patches/usage-rings.cjs": "f078904a7bcc6ced3c4829f8d53a65c67d693bbd7ed9489b1bceadd4febfafb7",
+    "patches/workspace-floating-panels.cjs": "464c9ce0f279f7b76d04c0814f8f9552da1a170b91cbe37256130a9865cbce47",
+    "resolver.cjs": "89f2349a7e6bc37c7327fc57ad22482389089ea818f5f5febeff4d568d0cbe43",
+    "runtime-loader.cjs": "c312f9bddffd97ae0bf6c3dbb59c7efafa0b362253d0bda3af07345b9a9f090a",
+    "runtime/files-explorer-ui.mjs": "f6fadedb9822f8cda61d9ed1a59b32e02a33d12738ffdb2e688576410cc92871",
+    "runtime/floating-panels-ui.mjs": "53cbc77a86683673a5934f54150f188cea69757c4d1e8daa2bf4c56559c0d5ee",
+    "runtime/inline-diff-ui.mjs": "7b5a7e9d9496e87eef6ee078c4cb3156d181b8ea67c4a4c99b0848d2057d452b",
+    "runtime/tab-bar-ui.mjs": "da44092506a07637c16e14b9d979b2d87fd7a05860cb4af56044279c8e8a0ef7",
+    "runtime/timeline-ui.mjs": "75ed2e69c5aaf52aaf78215a09ba71bd6369a005840f7e6393b3d1931cdabf17",
+    "runtime/usage-rings-ui.mjs": "7969fe88bbd984ad1ddb5b7c8bb7e2c77a81617cf788a23d444b74db00bf8a2a"
+  }
+}

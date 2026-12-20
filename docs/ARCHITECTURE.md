@@ -73,7 +73,8 @@ flowchart TD
 | `lib/packs.cjs` | 5 大模块（`PACKS`）、5 档预设（`PRESETS`）、联动禁用组（`PATCH_GROUPS`）、安装方案解析（`resolveInstallPlan`）与交互菜单 |
 | `lib/install-state.cjs` | 目录级维护锁（`withInstallDirectoryLock`）、原子目录替换与回滚（`replaceStagedInstall`、`recoverPreviousInstall`） |
 | `lib/theme-manager.cjs` | 主题 3 层裁剪（`extractOfficialTheme`）、SHA-256 托管所有权识别（`KNOWN_HISTORICAL_THEME_HASHES` + `.t3code-enhancer-theme-state`）、双阶段主题事务（`prepareThemeTransaction`） |
-| `lib/version.cjs` | SemVer 2.0.0 单一真相源（读取 `package.json`），严格隔离工具版本与 `T3_BASELINE_VERSION`（`0.1.17`，只支持当前最新正式版，旧版本不保证） |
+| `lib/version.cjs` | SemVer 2.0.0 单一真相源（读取 `package.json`），严格隔离工具版本与 `T3_BASELINE_VERSION`（`0.1.17`，当前基线） |
+| `lib/patchsets/` | 按 T3 Code 版本冻结的补丁集：`<版本>/` 下是该版本发布时的补丁、配套 ESM 运行时与锚点解析层（由 `scripts/freeze-patchset.cjs` 原样取自发布提交，`MANIFEST.json` 记录哈希，`preflight` 校验）。`index.cjs` 提供版本精确匹配与选择映射；引擎读到归档版本命中某个冻结集就换用它（补丁、运行时目录、哈希都随之切换），未命中则用 `lib/patches` 并沿用跨版本自动适配 |
 
 ---
 
