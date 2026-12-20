@@ -20,6 +20,7 @@
     "test": "node tests/verify.cjs",
     "test:e2e": "node tests/e2e-real.cjs",
     "test:full": "node tests/verify.cjs --full",
+    "test:patchsets": "node tests/verify-patchset.cjs",
     "test:unit": "node tests/verify.cjs --unit"
   },
   "engines": {

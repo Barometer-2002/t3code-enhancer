@@ -1,6 +1,7 @@
 "use strict";
 
 const { spawnSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -226,6 +227,76 @@ function checkPatchAndRuntimeRegistry(repoRoot) {
     patchCount: ALL_PATCHES.length,
     runtimeCount: diskRuntimes.length,
   };
+}
+
+// 冻结补丁集（lib/patchsets/<T3 Code 版本>/）发布后不得修改：文件必须和 MANIFEST.json 一致，并且（有 Git 且能找到源提交时）
+// 与源发布提交里的对应文件逐字节一致。一致性是「老版本继续使用当年验证过的补丁」这个保证的基础。
+function checkPatchSets(repoRoot) {
+  const errors = [];
+  const warnings = [];
+  const root = path.join(repoRoot, "lib", "patchsets");
+  const versions = fs.existsSync(root)
+    ? fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && /^\d+\.\d+\.\d+$/.test(e.name)).map((e) => e.name)
+    : [];
+  const lf = (text) => text.replace(/\r\n/g, "\n");
+  const sha = (text) => crypto.createHash("sha256").update(lf(text), "utf8").digest("hex");
+  const gitAvailable = versions.length > 0 && isGitRepo(repoRoot);
+  for (const version of versions) {
+    const dir = path.join(root, version);
+    const label = `lib/patchsets/${version}`;
+    const manifestPath = path.join(dir, "MANIFEST.json");
+    if (!fs.existsSync(manifestPath)) {
+      errors.push(`${label} 缺少 MANIFEST.json（请用 scripts/freeze-patchset.cjs 生成）`);
+      continue;
+    }
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    } catch (err) {
+      errors.push(`${label}/MANIFEST.json 无法解析：${err.message}`);
+      continue;
+    }
+    if (manifest.version !== version) errors.push(`${label}/MANIFEST.json 的 version 是 ${manifest.version}，与目录名不符`);
+    const listed = manifest.files && typeof manifest.files === "object" ? manifest.files : {};
+    const onDisk = [];
+    const walk = (rel) => {
+      for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+        const child = rel ? `${rel}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) walk(child);
+        else if (entry.isFile() && child !== "MANIFEST.json") onDisk.push(child);
+      }
+    };
+    walk("");
+    for (const rel of onDisk) {
+      if (!(rel in listed)) errors.push(`${label}/${rel} 不在 MANIFEST.json 中（冻结目录不允许新增或手工文件）`);
+    }
+    const texts = new Map();
+    for (const [rel, hash] of Object.entries(listed)) {
+      const file = path.join(dir, ...rel.split("/"));
+      if (!fs.existsSync(file)) {
+        errors.push(`${label}/${rel} 在 MANIFEST.json 中登记但文件不存在`);
+        continue;
+      }
+      const text = fs.readFileSync(file, "utf8");
+      texts.set(rel, text);
+      if (sha(text) !== hash) errors.push(`${label}/${rel} 与 MANIFEST.json 记录的哈希不一致（冻结补丁集被改动）`);
+    }
+    // 与发布提交对照：原样拷贝的文件必须等于源提交里的 lib/<相对路径>；index.cjs 与转发垫片是生成的，不对照。
+    const commit = manifest.sourceCommit;
+    if (!/^[0-9a-f]{40}$/.test(String(commit))) {
+      errors.push(`${label}/MANIFEST.json 的 sourceCommit 不是完整提交哈希`);
+    } else if (gitAvailable && runGit(repoRoot, ["cat-file", "-e", `${commit}^{commit}`], { allowFail: true }).ok) {
+      for (const [rel, text] of texts) {
+        if (rel === "index.cjs" || text.includes("冻结补丁集共用的引擎层模块")) continue;
+        const blob = runGit(repoRoot, ["show", `${commit}:lib/${rel}`], { allowFail: true });
+        if (!blob.ok) errors.push(`${label}/${rel} 在源提交 ${commit.slice(0, 10)} 里不存在 lib/${rel}`);
+        else if (sha(blob.stdout) !== sha(text)) errors.push(`${label}/${rel} 与源提交 ${commit.slice(0, 10)} 中的 lib/${rel} 不一致（冻结补丁集被改动）`);
+      }
+    } else if (gitAvailable) {
+      warnings.push(`${label}：本地没有源提交 ${String(commit).slice(0, 10)}（浅克隆？），跳过与发布提交的对照，仅校验 MANIFEST`);
+    }
+  }
+  return { ok: errors.length === 0, errors, warnings, versions };
 }
 
 function checkEolAndHygiene(repoRoot) {
@@ -523,6 +594,7 @@ function runPreflight(repoRoot = DEFAULT_REPO_ROOT, options = {}) {
   const checks = {
     zeroDeps: checkZeroDeps(repoRoot),
     registry: checkPatchAndRuntimeRegistry(repoRoot),
+    patchSets: checkPatchSets(repoRoot),
     hygiene: checkEolAndHygiene(repoRoot),
     docs: checkDocsAlignment(repoRoot),
     gitAndMarkers: checkGitAndMarkers(repoRoot, options),
@@ -605,6 +677,7 @@ module.exports = {
   parseArgs,
   checkZeroDeps,
   checkPatchAndRuntimeRegistry,
+  checkPatchSets,
   checkEolAndHygiene,
   checkDocsAlignment,
   checkGitAndMarkers,

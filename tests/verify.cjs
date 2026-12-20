@@ -5303,6 +5303,64 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
   }
 }
 
+console.log("3.8. Unit testing versioned patch sets (T3 Code version detection -> frozen patch set)...");
+{
+  const patchSets = require("../lib/patchsets/index.cjs");
+  const { ALL_PATCHES: currentPatches } = require("../lib/engine.cjs");
+  const { T3_BASELINE_VERSION: baselineVersion } = require("../lib/version.cjs");
+  const currentIds = new Set(currentPatches.map((patch) => patch.id));
+  const frozenVersions = patchSets.listPatchSetVersions();
+
+  // Registry: frozen versions are exact, sorted, never the current baseline, and never match prereleases or paths.
+  assert(frozenVersions.length > 0, "at least the previous adapted T3 Code versions must be frozen");
+  assert.deepEqual([...frozenVersions], [...frozenVersions].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), "frozen versions must be listed oldest first");
+  assert(!frozenVersions.includes(baselineVersion), "the current baseline lives in lib/patches, it must not also be frozen");
+  for (const unknown of [baselineVersion, "9.9.9", `${frozenVersions[0]}-nightly.1`, "0.1", "../../etc", "", null, undefined]) {
+    assert.equal(patchSets.loadPatchSet(unknown), null, `no frozen patch set may match ${JSON.stringify(unknown)}`);
+  }
+
+  for (const version of frozenVersions) {
+    const set = patchSets.loadPatchSet(version);
+    assert.equal(set.version, version);
+    assert(fs.existsSync(set.runtimeDir), `${version}: the frozen set must ship its own runtime directory`);
+    const ids = set.patches.map((patch) => patch.id);
+    assert.equal(new Set(ids).size, ids.length, `${version}: duplicate patch ids`);
+    for (const patch of set.patches) {
+      assert(patch.marker && patch.targetSpec, `${version}/${patch.id}: needs marker and targetSpec`);
+      assert.equal(patch.patchSet.version, version, `${version}/${patch.id}: must carry its patch set`);
+      assert(!currentPatches.includes(patch), `${version}/${patch.id}: frozen patches must not be the current patch objects`);
+    }
+    for (const [patchId, runtimeName] of Object.entries(set.runtimeNames)) {
+      assert(ids.includes(patchId), `${version}: runtime name for unknown patch ${patchId}`);
+      assert(fs.existsSync(path.join(set.runtimeDir, `${runtimeName}.mjs`)), `${version}: missing runtime ${runtimeName}.mjs`);
+    }
+    // The full current selection maps onto the frozen set in the frozen application order.
+    assert.deepEqual(patchSets.localizePatches(set, currentPatches, currentIds).map((patch) => patch.id), ids, `${version}: full selection must reproduce the frozen set`);
+    // A patch the user deselected stays deselected; unknown requests are dropped, never invented.
+    const withoutRings = patchSets.localizePatches(set, currentPatches.filter((patch) => patch.id !== "usage-rings"), currentIds);
+    assert(!withoutRings.some((patch) => patch.id === "usage-rings"), `${version}: a deselected patch must stay off`);
+    assert.deepEqual(patchSets.localizePatches(set, [], currentIds).map((patch) => patch.id), [], `${version}: an empty selection selects nothing`);
+    // Mapping is idempotent: already-localized patches map to themselves.
+    assert.deepEqual(patchSets.localizePatches(set, set.patches, currentIds).map((patch) => patch.id), ids);
+  }
+
+  // 0.1.16 still ships the slow-request toast patch that 0.1.17 retired; it follows its patch group.
+  const set016 = patchSets.loadPatchSet("0.1.16");
+  assert(set016, "0.1.16 must be frozen");
+  const toastId = "inline-file-diff-quiet-review-toast";
+  assert(set016.patches.some((patch) => patch.id === toastId) && !currentIds.has(toastId), "0.1.16 keeps a patch the current set retired");
+  const idsOf = (patches) => patches.map((patch) => patch.id);
+  const without = (...drop) => currentPatches.filter((patch) => !drop.includes(patch.id));
+  assert(idsOf(patchSets.localizePatches(set016, currentPatches, currentIds)).includes(toastId), "full selection enables the retired-in-0.1.17 patch on 0.1.16");
+  assert(!idsOf(patchSets.localizePatches(set016, without("inline-file-diff", "inline-file-diff-side-reveal"), currentIds)).includes(toastId), "excluding the diff group excludes its toast patch");
+  assert(!idsOf(patchSets.localizePatches(set016, without("inline-file-diff-side-reveal"), currentIds)).includes(toastId), "a partially selected group does not pull in its toast patch");
+
+  // Frozen sets must not drift: MANIFEST.json agrees with the files (see scripts/preflight.cjs for the commit comparison).
+  const frozenCheck = require("../scripts/preflight.cjs").checkPatchSets(path.join(__dirname, ".."));
+  assert.deepEqual(frozenCheck.errors, [], "frozen patch sets must match their MANIFEST.json and source commits");
+}
+console.log("   OK");
+
 const cliArgs = process.argv.slice(2);
 const flagUnit = cliArgs.includes("--unit");
 const flagFull = cliArgs.includes("--full");

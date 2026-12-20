@@ -33,6 +33,7 @@ const {
   clearSavedInstallPlan,
 } = require("./lib/engine.cjs");
 const { getThemeStatus, formatThemeStatusText, prepareThemeTransaction, reportThemeUninstall } = require("./lib/theme-manager.cjs");
+const { listPatchSetVersions } = require("./lib/patchsets/index.cjs");
 const {
   PACKS,
   PRESETS,
@@ -72,6 +73,8 @@ function cmdStatus(asarOverride) {
   console.log(`=== T3 Code 主题与体验强化状态 (t3code-enhancer ${ENHANCER_TAG}) ===`);
   console.log("主题文件 (chatgpt-app) :", formatThemeStatusText(theme));
   console.log("主题备份 :", theme.hasBackup ? "存在" : "无");
+  const frozenVersions = listPatchSetVersions();
+  console.log("支持的 T3 Code 版本 :", `${T3_BASELINE_VERSION}（当前基线）${frozenVersions.length ? ` · 按版本自动切换的专用补丁集：${frozenVersions.join(" / ")}` : ""}`);
 
   let targetPaths;
   try {
@@ -98,7 +101,8 @@ function cmdStatus(asarOverride) {
       const compat = getArchiveCompatibilityTier(current);
       const versionStr = current.appVersion ? `v${current.appVersion}` : "未知版本";
       const enhancerStr = current.enhancerVersion ? ` · 构建版本 v${current.enhancerVersion}` : "";
-      console.log(`检测版本与兼容性${label} : ${versionStr} · ${compat.label}${enhancerStr}`);
+      const patchSetStr = current.patchSet ? ` · 使用 ${current.patchSet} 专用补丁集` : "";
+      console.log(`检测版本与兼容性${label} : ${versionStr} · ${compat.label}${patchSetStr}${enhancerStr}`);
     } catch (err) {
       console.log(`检测版本与兼容性${label} : 未知版本 · 不兼容 (incompatible) - ${err.message}`);
     }
@@ -126,7 +130,7 @@ function stageAsarPlan(plan, paths, staging, appliedPatchIds, expectedAppVersion
   const baseline = resolvePristineBaseline(paths, plan.selectedPatches, expectedAppVersion);
   const targetPatches = applicablePatchesForArchive(baseline.asar, plan.selectedPatches);
   for (const p of targetPatches) appliedPatchIds?.add(p.id);
-  const versionStr = baseline.appVersion ? `v${baseline.appVersion}` : "未知版本";
+  const versionStr = `${baseline.appVersion ? `v${baseline.appVersion}` : "未知版本"}${baseline.patchSet ? " · 专用补丁集" : ""}`;
   if (targetPatches.length > 0) {
     const compatTier = getArchiveCompatibilityTier(baseline);
     console.log(`[补丁] 正在基于干净原版基线构建 ${asarName} [${versionStr} · 兼容性: ${compatTier.label}]（${targetPatches.map((p) => p.id).join(" + ")}）...`);
