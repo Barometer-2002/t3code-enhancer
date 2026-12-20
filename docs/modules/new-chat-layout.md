@@ -6,7 +6,7 @@
 
 把 T3 Code 的“空状态新建对话页”从悬空居中改成 ChatGPT / Codex 风格：上方欢迎语 + 项目切换，下方吸底输入框 + 环境/项目/分支托架。
 
-- 补丁：`lib/patches/new-chat-layout.cjs`（Marker `T3_NEW_CHAT_LAYOUT_V15`）
+- 补丁：`lib/patches/new-chat-layout.cjs`（Marker `T3_NEW_CHAT_LAYOUT_V16`）
 - 目标：`ChatView-*.js`
 - 归属 Pack：`workspace`
 
@@ -59,7 +59,7 @@
 - **不复制宿主业务**：项目切换与下拉、分支切换、添加项目全部用宿主组件和回调；补丁只负责呈现与布局。
 - **空状态判定**：只有真正的空 draft 才启用；已有消息或运行中的会话不显示 Hero/Tray。
 - **零重叠**：托架与输入框上沿必须齐平；`margin` 使用宿主的 `--chat-composer-drawer-inset`。
-- **单一宿主形态**：当前只匹配 0.1.16 的标题组件和项目下拉。更早版本的基线请用对应的增强包版本。
+- **单一宿主形态**：当前只匹配 0.1.17 的标题组件和项目下拉。更早版本的基线请用对应的增强包版本。
 - **i18n**：中文/英文硬编码只用于本工具新增的文案；宿主文案走 `t()`。
 
 ## 5. 升级锚点
@@ -67,6 +67,7 @@
 - 目标：`THREAD_ROUTE` 指纹（`ChatView-*.js`）+ 含 `activeProjectRef` / `activeProjectTitle` / `scratchWorkspaceRootFor` 的标题组件。
 - 关键结构：`{pickableGroups:` 下拉调用、`open:\`add-project\``、草稿切换回调、`showBranchControls`、底栏 `data-chat-composer-footer`。
 - 符号提取逐项断言，失配时错误信息会指出缺的是哪一项。
+- 0.1.17：托架属性多出可选的 `machineLocked`（与 `envLocked` 分开）。可选捕获，`canSwitchEnv` 同时受两者约束，并转发给宿主分支选择器。
 
 ## 6. 测试映射
 

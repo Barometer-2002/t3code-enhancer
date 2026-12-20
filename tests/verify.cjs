@@ -1256,6 +1256,14 @@ function verifyInlineEditDetail(asar) {
   const detailHookFn = createPatchContext(null, null, code).findEnclosingFunction(detailHookIdx + 10);
   assert(detailHookFn, "Missing timeline detail hook body");
   assert.match(code, /createInlineDiffRuntime\(\{\s*React:\s*[\w$]+,\s*jsx:\s*[\w$]+\.jsx,\s*jsxs:\s*[\w$]+\.jsxs,\s*resolveRelPath:\s*[\w$]+,\s*useCheckpointSummaries:/, "Missing inline diff runtime bridge");
+  // Regression (0.1.17): the host formatter became a component-local, and the module-scope name resolved to the Vite preload helper.
+  const bridgeFormat = code.match(/createInlineDiffRuntime\(\{[\s\S]*?\bformatCompact:\s*(void 0|[\w$]+)\s*,/)?.[1];
+  assert(bridgeFormat, "Missing formatCompact in the inline diff bridge");
+  if (bridgeFormat !== "void 0") {
+    const preloadAlias = [...code.matchAll(/import\{([^}]*)\}from"\.\/preload-helper-[\w-]+\.js"/g)]
+      .flatMap((m) => m[1].split(",").map((part) => part.trim().split(/\s+as\s+/).pop()));
+    assert(!preloadAlias.includes(bridgeFormat), "formatCompact must not resolve to the Vite preload helper");
+  }
   assert.match(code, /T3FileChangeRowLabelMemo,\{projectedItem:[\w$]+\.projectedItem,workspaceRoot:[\w$]+,cwd:[\w$]+\.markdownCwd,environmentId:[\w$]+\.activeThreadEnvironmentId,source:[\w$]+\.turnItemSource,expanded:[\w$]+\}/);
   assert(/(?:onInitialOutputReady\)|[\w$]+=[\w$]+\.item);if\(([\w$]+)\.type===\x60file_change\x60\)return\(0,[\w$]+\.jsx\)\(T3InlineFileDiffCardMemo,\{item:\1,projectedItem:/.test(code),
     "The file-change inspector must render the inline diff card");
@@ -1476,6 +1484,12 @@ function verifyInlineEditDetail(asar) {
 
   // Verify DiffPanel sideRevealPatch for single-file, multi-file, and blank tool-call -> turn/unstaged fallback
   const diffPanel = findPatchTarget(asar, inlineFileDiff.sideRevealPatch).content.toString("utf8");
+  // Regression (0.1.17): a loose turn-tail anchor matched an earlier query, so `t3GitMode` was read before its `let` and the
+  // Diff panel crashed with "Cannot access 't3GitMode' before initialization".
+  const gitModeDecl = diffPanel.indexOf("t3GitMode=t3Fb?.mode");
+  assert(gitModeDecl >= 0, "Missing t3GitMode declaration in DiffPanel");
+  assert.equal(diffPanel.indexOf("t3GitMode"), gitModeDecl, "t3GitMode must be declared before any other use in DiffPanel (TDZ)");
+  assert(diffPanel.indexOf("t3Fb.canUnstaged") > gitModeDecl, "The turn-to-unstaged fallback must run after the selection that declares it");
   assert.match(diffPanel, /createSideRevealHelpers\(\{\s*extractToolPatch:\s*[\w$]+,\s*parsePatch:\s*[\w$]+,\s*getFileName:\s*[\w$]+,?\s*\}\)/, "Missing side-reveal runtime bridge");
   const revealMatch = diffPanel.match(
     /\/\* T3_INLINE_FILE_DIFF_SIDE_REVEAL_V\d+ \*\/let t3RawZ=[A-Za-z_$][\w$]*,t3Fb=[\s\S]*?(let [A-Za-z_$][\w$]*=([A-Za-z_$][\w$]*)\.kind===`turn`\?\2\.turnId:t3Fb\?\.turnId\?\?null,[^;]+),[A-Za-z_$][\w$]*;[\s\S]*?(if\(([A-Za-z_$][\w$]*)\|\|t3RawZ\?\.revealRequestId\)\4=t3ResolveRevealPath\(\4,([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),!t3GitMode&&Boolean\(t3RawZ\?\.revealRequestId\)\);)[\s\S]*?(([A-Za-z_$][\w$]*)=e=>\{let t=([A-Za-z_$][\w$]*)\(e\);return!([A-Za-z_$][\w$]*)\|\|t===\4\|\|!([A-Za-z_$][\w$]*)\(t\)\})[\s\S]*?(([A-Za-z_$][\w$]*)\.current!==e&&([A-Za-z_$][\w$]*)\(\4\)&&\(\14\.current=e\))/
@@ -1586,20 +1600,7 @@ function verifyInlineEditDetail(asar) {
   );
   assert.equal(singleOut.vr, "src/a.ts");
   assert.deepEqual(uncollapsed, ["k2", "k1"]);
-
-  // Verify background review.* RPCs (review.getDiffPreview etc.) do not trigger the 15s slow-request warning toast
-  const rtCode = findPatchTarget(asar, inlineFileDiff.quietReviewToastPatch).content.toString("utf8");
-  const filterMatch = rtCode.match(/function\s+([A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*)\)\{\/\* T3_QUIET_REVIEW_SLOW_TOAST_V1 \*\/[^}]+&&!([A-Za-z_$][\w$]*)\.has\(\2\)\}/);
-  assert(filterMatch, "Missing quietReviewToastPatch filter in runtime bundle");
-  const [, quietFnName, , quietSetName] = filterMatch;
-  const shouldWarnSlow = runInNewContext(
-    `${filterMatch[0]}\n${quietFnName}`,
-    { [quietSetName]: new Set(["server.getUsageSummary"]) }
-  );
-  assert.equal(shouldWarnSlow("review.getDiffPreview"), false);
-  assert.equal(shouldWarnSlow("review.getBranchCommits"), false);
-  assert.equal(shouldWarnSlow("pullRequests.list"), false);
-  assert.equal(shouldWarnSlow("terminal.open"), true);
+  // 0.1.17: upstream removed the slow-request toast; inline-file-diff-quiet-review-toast is retired (no test).
 }
 
 function findNodes(node, pred, out = []) {
@@ -1615,7 +1616,7 @@ function findNodes(node, pred, out = []) {
 
 function verifyUsageRingsUX(asar) {
   const chat = findPatchTarget(asar, usageRings).content.toString("utf8");
-  assert.match(chat, /T3ComposerCtxProvider,\{canAttach:[\w$]+,/);
+  assert.match(chat, /T3ComposerCtxProvider,\{canAttach:(?:[\w$]+|\([^()]+\)),/);
   assert.match(chat, /T3ComposerQuotaRingMemo,\{providerInstanceId:[\w$]+,activeModel:[\w$]+\}/);
   assert.match(chat, /T3RingsCtxProvider,\{threadRef:[\w$]+,providerInstanceId:[\w$]+,/);
   assert.match(chat, /providerTurns:([\w$]+)\?\.providerTurns,activeProviderThreadId:\1\?\.thread\?\.activeProviderThreadId/);
@@ -1635,7 +1636,16 @@ function verifyUsageRingsUX(asar) {
   const hostKeys = hostDestructure[1].split(",").map((s) => s.trim()).filter((s) => s && !s.includes("="));
   assert(hostKeys.length > 40, "Host contract unexpectedly small");
   for (const key of hostKeys) assert(bridgeBindings[key], `Usage-rings bridge does not bind host key ${key}`);
-  const paceTable = chat.match(/\b(?:var|let|const)\s+([\w$]+)=\{ahead:[^{}]*?`Ahead of pace`/);
+  // 0.1.17 hosts stopped passing `providers` to the usage-details component and read them from
+  // `environmentId` themselves. The runtime then needs the same atom lookup; without it the details
+  // panel gets `providers === undefined` and the resolver throws ("reading 'find'") in the real app.
+  const [archiveMajor, archiveMinor, archivePatch] = (getAsarAppVersion(asar) || "0.1.17").split(/[.-]/).map(Number);
+  if (archiveMajor > 0 || archiveMinor > 1 || (archiveMinor === 1 && archivePatch >= 17)) {
+    assert.match(bridgeBindings.detailsProvidersAtom || "", /^[\w$]+(?:\.[\w$]+)*\.providersValueAtom$/, "usage-rings bridge must bind the host providers atom factory for the details panel");
+    assert.match(bridgeBindings.detailsUseAtomValue || "", /^[\w$]+$/, "usage-rings bridge must bind the host useAtomValue for the details panel");
+    assert.match(bridgeBindings.detailsFilterProviders || "", /^[\w$]+$/, "usage-rings bridge must bind the host cwd provider filter for the details panel");
+  }
+  const paceTable = chat.match(/(?:\b(?:var|let|const)\s+|,)([\w$]+)=\{ahead:[^{}]*?`Ahead of pace`/);
   assert(paceTable, "Missing the host pace label table");
   assert.equal(bridgeBindings.paceLabels, paceTable[1], "paceLabels must be the host pace label table");
   assert.notEqual(bridgeBindings.paceLabels, bridgeBindings.getLimitsUnavailable, "paceLabels and getLimitsUnavailable are different host bindings");
@@ -1656,6 +1666,24 @@ function verifyUsageRingsUX(asar) {
     const local = parseExports(chunk).find((ex) => ex.exported === imported)?.local;
     assert(local, `${key} import does not match an export`);
     assert.match(getTopLevelDeclSource(chunk, local), shape, `${key} is bound to the wrong host export`);
+  }
+  // 0.1.17+ hosts expose the instance badge rule (several accounts of one driver / accent colour show initials on
+  // ProviderIcon). The runtime forwards it instead of tagging by itself, so both must bind to the real host functions.
+  if (archiveMajor > 0 || archiveMinor > 1 || (archiveMinor === 1 && archivePatch >= 17)) {
+    const badgeRules = {
+      shouldShowInstanceBadge: /^function [\w$]+\(([\w$]+),[\w$]+\)\{if\([\w$]+\(\1\.accentColor\)\)return!0;[\s\S]*\+\+[\w$]+>1\)return!0;return!1\}$/,
+      getInstanceBadgeText: /^function [\w$]+\(([\w$]+),[\w$]+\)\{let [\w$]+=[\w$]+\(\1\.displayName\)[\s\S]*new Set\([\s\S]*\.entries\(\)[\s\S]*\.instanceId===[\w$]+\.instanceId\)return /,
+    };
+    for (const [key, shape] of Object.entries(badgeRules)) {
+      assert(bridgeBindings[key], `usage-rings bridge must bind the host ${key} (instance badge rule)`);
+      const imp = chatImports.find((item) => item.specifiers.some((s) => s.local === bridgeBindings[key]));
+      assert(imp, `${key} must be imported from a host chunk`);
+      const imported = imp.specifiers.find((s) => s.local === bridgeBindings[key]).imported;
+      const chunk = entryText(asar, asar.byKey.get(path.posix.join("apps/server/dist/client/assets", path.posix.basename(imp.specifier))));
+      const local = parseExports(chunk).find((ex) => ex.exported === imported)?.local;
+      assert(local, `${key} import does not match an export`);
+      assert.match(getTopLevelDeclSource(chunk, local), shape, `${key} is bound to the wrong host export`);
+    }
   }
   // Verify useModelTraits binds to the controller hook (returning selectValue/changeSelect/changeBoolean), not the pure resolver
   const traitsImp = chatImports.find((imp) => imp.specifiers.some((s) => s.local === bridgeBindings.useModelTraits));
@@ -1834,6 +1862,9 @@ function verifyUsageRingsUX(asar) {
   let findEffortTraitImpl = () => ({ effort: { kind: "select", descriptor: { id: "reasoning", defaultValue: "medium" } } });
   let findSpeedTraitImpl = () => ({ speedSelect: null, fastToggle: null });
   let getSelectChoicesImpl = () => [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }, { id: "max", label: "Max" }];
+  let resolveAccountLimitsImpl = () => null;
+  const detailsProviderFixture = { instanceId: "codex", driver: "codex", usageLimits: { windows: [] } };
+  let detailsFilterCwd;
   const host = {
     React,
     jsx,
@@ -1855,7 +1886,7 @@ function verifyUsageRingsUX(asar) {
     formatDuration: (_ms, fmt) => (typeof fmt === "function" ? fmt("2h:eyJkYXlzIjowLCJob3VycyI6Mn0=") : "2h"),
     formatTimestamp: () => "12/1 23:44",
     paceLabels: { ahead: "Ahead of pace", on: "On pace", under: "Under pace" },
-    resolveAccountLimits: () => null,
+    resolveAccountLimits: (...args) => resolveAccountLimitsImpl(...args),
     getLimitsUnavailable: () => null,
     getWindowLeftPct: (w) => Math.max(0, 100 - (w.usedPercent ?? 0)),
     getWindowPace: () => paceMock,
@@ -1877,6 +1908,9 @@ function verifyUsageRingsUX(asar) {
     findSpeedTrait: (...args) => findSpeedTraitImpl(...args),
     getSelectChoices: (...args) => getSelectChoicesImpl(...args),
     isProviderReady: () => true,
+    // Stand-ins for the host badge rule: same driver with a sibling shows a badge, text comes from the host.
+    shouldShowInstanceBadge: (entry, entries) => entries.some((other) => other !== entry && other.driverKind === entry.driverKind),
+    getInstanceBadgeText: (entry) => "HB-" + entry.instanceId,
     useAtomValue: (atom) => {
       if (atom === "t3e-resources") {
         return {
@@ -1900,9 +1934,63 @@ function verifyUsageRingsUX(asar) {
     connectionPresentationsAtom: "t3e-connection",
     worstHostPressure: () => "none",
     formatHostBytes: (bytes) => `${bytes}B`,
+    // 0.1.17 usage-details provider lookup (mirrors `filter(useAtomValue(ns.providersValueAtom(env))??[], cwd)`).
+    detailsProvidersAtom: (environmentId) => `t3e-providers:${environmentId}`,
+    detailsUseAtomValue: (atom) => (atom === "t3e-providers:env-local" ? [detailsProviderFixture] : undefined),
+    detailsFilterProviders: (providers, cwd) => {
+      detailsFilterCwd = cwd;
+      return providers;
+    },
     preventDefault: () => {},
   };
   Object.assign(sandbox, loadRuntimeModule("usage-rings-ui", sandbox).exports.createUsageRingsRuntime(host));
+
+  // 0.1.17 regression (real desktop crash): the host details component stopped receiving `providers`
+  // and reads them from `environmentId`/`cwd` itself. Reading `props.providers` made the resolver throw
+  // "Cannot read properties of undefined (reading 'find')" and blanked the whole thread view.
+  {
+    let resolveCall = null;
+    resolveAccountLimitsImpl = (...args) => {
+      resolveCall = args;
+      if (!Array.isArray(args[1])) throw new TypeError("Cannot read properties of undefined (reading 'find')");
+      return { accounts: [{ instanceId: "codex", limits: { windows: [{ id: "five_hour", label: "5h", usedPercent: 30, windowMinutes: 300 }] } }] };
+    };
+    memoSlots.length = 0;
+    memoCursor = 0;
+    const detailsTree = sandbox.T3DetailsUsageRings({
+      providerInstanceId: "codex", sources: [], environmentId: "env-local", cwd: "/work", model: "gpt-6",
+    });
+    assert(detailsTree, "0.1.17 usage details must render from environmentId without props.providers");
+    assert.equal(resolveCall?.[1]?.[0], detailsProviderFixture, "usage details must resolve providers through the host atom lookup");
+    assert.equal(detailsFilterCwd, "/work", "usage details must pass cwd to the host provider filter");
+    assert.equal(resolveCall?.[4], "gpt-6", "usage details must pass the thread model to resolveAccountLimits");
+
+    // Older hosts still pass props.providers: use them as-is, skip the atom lookup result.
+    const legacyProviders = [{ instanceId: "codex", driver: "codex" }];
+    memoSlots.length = 0;
+    memoCursor = 0;
+    sandbox.T3DetailsUsageRings({ providerInstanceId: "codex", providers: legacyProviders, sources: [], environmentId: "env-local" });
+    assert.equal(resolveCall?.[1], legacyProviders, "explicit props.providers must win over the atom lookup");
+
+    // A resolver failure or missing sources must degrade to an empty card, never throw during render.
+    resolveAccountLimitsImpl = () => {
+      throw new Error("host resolver changed");
+    };
+    memoSlots.length = 0;
+    memoCursor = 0;
+    assert.doesNotThrow(
+      () => sandbox.T3DetailsUsageRings({ providerInstanceId: "codex", providers: legacyProviders }),
+      "usage details must survive a throwing host resolver"
+    );
+    memoSlots.length = 0;
+    memoCursor = 0;
+    assert.equal(
+      sandbox.T3DetailsUsageRings({ providerInstanceId: "codex", sources: [] }),
+      null,
+      "usage details must render nothing when no providers can be resolved"
+    );
+    resolveAccountLimitsImpl = () => null;
+  }
 
   // Machine-load rings must render the CPU / memory / disk rows from the 0.1.14 host atoms.
   const machineLoadTree = sandbox.T3DetailsMachineLoadRings({ environmentId: "env-local" });
@@ -2684,6 +2772,13 @@ function verifyUsageRingsUX(asar) {
   assert.equal(modelListScans, 1, "Opening the model view scans the active catalog once");
   const agChip = findNodes(tree, (n) => n.props && n.props.className?.includes("t3e-harness-chip") && JSON.stringify(n).includes("Antigravity2"))[0];
   assert(agChip, "Must render Antigravity2 harness chip");
+  // Multi-account marker: chips and the trigger hand the host's badge decision straight to ProviderIcon.
+  const chipIcons = findNodes(tree, (n) => n.type === "Yd" && n.props?.size === "compact" && n.props?.className === "h-4");
+  assert(chipIcons.length >= 3, "harness chips and the model trigger must render the host ProviderIcon with the official compact props");
+  const agIcon = findNodes(agChip, (n) => n.type === "Yd")[0];
+  assert.equal(agIcon?.props?.showBadge, true, "several accounts of one driver must ask the host ProviderIcon for its badge");
+  assert.equal(agIcon?.props?.badgeText, "HB-ag-2", "badge text must be the one the host rule returns");
+  assert.equal(agIcon?.props?.indicatorBackground, "var(--popover)");
   agChip.props.onClick();
   tree = renderControls();
   const quotaBar = findNodes(tree, (n) => n.props && n.props.className === "t3e-harness-quota")[0];
@@ -3409,6 +3504,15 @@ function verify014Contracts(verifiedAsar) {
   assert.deepEqual([...ordered].map((item) => item.instanceId), ["c", "a", "b"], "saved provider order must win and keep new providers");
   assert.deepEqual([...rings.t3MoveProvider(["a", "b", "c"], "c", "a")], ["c", "a", "b"]);
   assert.deepEqual([...rings.t3MoveProvider(["a", "b", "c"], "a", "c")], ["b", "c", "a"]);
+  // Multi-account marker reuses the host icon rule: the runtime only forwards the host's badge predicate and
+  // text to ProviderIcon and must not grow its own tag logic or styling again.
+  {
+    const ringsSource = runtimeText("usage-rings-ui");
+    assert(!ringsSource.includes("t3e-acct-tag") && !ringsSource.includes("t3AccountTags"), "account markers must come from the host ProviderIcon badge, not a custom tag");
+    assert(/shouldShowInstanceBadge\(entry, rawEntries\)/.test(ringsSource) && /getInstanceBadgeText\(entry, rawEntries\)/.test(ringsSource), "runtime must ask the host badge rule with the full instance list");
+    assert(/showBadge,\s*badgeText,/.test(ringsSource) && /size: "compact"/.test(ringsSource), "runtime must pass the host badge props to ProviderIcon");
+    assert.equal((ringsSource.match(/jsx\(ProviderIcon,/g) || []).length, 2, "trigger and harness chips must both render the host ProviderIcon through providerIconProps");
+  }
   assert(css.includes('[data-work-entry-id] > div.pb-2.ms-1'), "theme must neutralize the duplicate outer WorkRow panel frame");
   assert(css.includes("[data-pull-request-summary-section]"), "theme must style the 0.1.14 pull-request summary card");
   assert(css.includes("--diffs-line-height"), "theme must keep the code/diff line-height variable");
@@ -3556,7 +3660,9 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   const baselineMainJs = findPatchTarget(baselineAsar, sidebarNewChat).content.toString("utf8");
   const origNewChatBtn = baselineMainJs.match(/label:[A-Za-z_$][\w$]*,tooltip:[A-Za-z_$][\w$]*,disabled:[A-Za-z_$][\w$]*,onClick:[A-Za-z_$][\w$]*,children:([A-Za-z_$][\w$]*)/);
   if (origNewChatBtn) {
-    const origChildDef = baselineMainJs.match(new RegExp(`\\b${origNewChatBtn[1]}=\\(0,\\s*[A-Za-z_$][\\w$]*\\.jsx\\)\\(([A-Za-z_$][\\w$]*),\\{\\}\\)`));
+    // Minified one-letter names are reused across components: take the definition nearest before the button.
+    const origChildDefs = [...baselineMainJs.slice(0, origNewChatBtn.index).matchAll(new RegExp(`\\b${origNewChatBtn[1]}=\\(0,\\s*[A-Za-z_$][\\w$]*\\.jsx\\)\\(([A-Za-z_$][\\w$]*),\\{\\}\\)`, "g"))];
+    const origChildDef = origChildDefs[origChildDefs.length - 1];
     assert(origChildDef, "Could not resolve original new-chat button icon definition");
     assert.equal(newChatIconUse[1], origChildDef[1], "sidebar-new-chat must reuse the actual New thread icon rather than an earlier empty JSX element");
   }
@@ -3860,7 +3966,9 @@ function verifyDesktopTray(desktopAsar) {
 
     const sandbox = {
       activeLocale: "zh",
+      // 0.1.17 renamed getWritableConditionStore to getConditionStore; expose both so either host build is exercised.
       getWritableConditionStore: () => ({ getLocale: () => sandbox.activeLocale }),
+      getConditionStore: () => ({ getLocale: () => sandbox.activeLocale }),
       __dirname: tmpDir,
       process: { platform: "win32" },
       node_fs: fs,
@@ -5022,7 +5130,12 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     );
     if (compiledMessages) {
       // Dependency chunk rename stress test: Rolldown shared chunk names (issuePresentation, button, rotate-ccw, etc.) must not be hard-filtered.
-      const volatilePrefixes = ["issuePresentation-", "button-", "rotate-ccw-", "useSettings-", "UsageAccessDialog-", "queries-", "diffRendering-"];
+      const legacyVolatilePrefixes = ["issuePresentation-", "button-", "rotate-ccw-", "useSettings-", "UsageAccessDialog-", "queries-", "diffRendering-"];
+      // Rolldown re-splits shared chunks every release (0.1.17 no longer ships most of the names above), so also rename
+      // whichever shared chunks the host entry really imports. Patch-target chunks and the Rolldown runtime stay put.
+      const patchTargetChunk = /^(?:main|rolldown-runtime|ChatView|ReadOnlyThreadTimeline|session-logic|DiffPanel|FilePreviewPanel|RightPanelTabs|PreviewPanel|ThreadPreviewMiniPlayer|ServerBrowserSurface|ServerUpdateAction|SettingsPanels|utils|runtimeLayer|WorkflowStore|ChatMarkdown|FileDiff|utilsSpec)$/;
+      const importedChunkPrefixes = [...new Set([...trText.matchAll(/from"\.\/(.+?)-[\w-]{8}\.js"/g)].map((m) => m[1]))].filter((name) => !patchTargetChunk.test(name));
+      const volatilePrefixes = [...new Set([...legacyVolatilePrefixes, ...importedChunkPrefixes.map((name) => name + "-")])];
       const renamedMap = new Map();
       let renameSeq = 0;
       const clonedEntries = serverBaseline.asar.entries.map((entry) => {
@@ -5072,7 +5185,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
       timelineCollapse.apply(renamedTlText, createPatchContext(renamedAsar, { ...tlEntry, content: Buffer.from(renamedTlText, "utf8") }, renamedTlText));
 
       // Identifiers containing `$` must be escaped before compiling dynamic RegExp patterns in usage-rings.
-      const paceId = trText.match(/\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)=\{ahead:[^{}]*?`Ahead of pace`/)?.[1];
+      const paceId = trText.match(/(?:\b(?:var|let|const)\s+|,)([A-Za-z_$][\w$]*)=\{ahead:[^{}]*?`Ahead of pace`/)?.[1];
       const tsSelId = trText.match(/function\s+([A-Za-z_$][\w$]*)\([\w$]+\)\{return\s+[\w$]+\.timestampFormat\}/)?.[1];
       assert(paceId && tsSelId, "Expected paceLabels and timestampFormatSelector identifiers");
       const dollarSrc = renameIdentifier(renameIdentifier(trText, paceId, `${paceId}$1`), tsSelId, `${tsSelId}$2`);
@@ -5228,14 +5341,14 @@ const isCombinedInput =
 // Cross-version architecture: 21 patches = 19 server + 2 desktop (no-telemetry-desktop in privacy, desktop-tray in workspace).
 const desktopPatches = [noTelemetry.desktopPatch, desktopTray];
 assert(noTelemetry.desktopPatch, "no-telemetry must export the desktopPatch");
-assert.equal(ALL_PATCHES.length, 22, "ALL_PATCHES must contain 20 server + 2 desktop patches");
+assert.equal(ALL_PATCHES.length, 21, "ALL_PATCHES must contain 19 server + 2 desktop patches");
 assert.deepEqual(ALL_PATCHES.filter((p) => p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).map((p) => p.id), ["no-telemetry-desktop", "desktop-tray"]);
-assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 20);
+assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 19);
 assert.deepEqual(PACKS.find((p) => p.id === "privacy").patchIds, ["no-telemetry", "no-telemetry-relay", "no-telemetry-client", "no-telemetry-ui", "no-telemetry-desktop"]);
 assert.equal(
   applicablePatchesForArchive(baseline.asar, ALL_PATCHES).length,
-  isCombinedInput ? 22 : 20,
-  isCombinedInput ? "Combined app.asar must receive all 22 patches" : "server.asar must receive exactly the 20 server patches"
+  isCombinedInput ? 21 : 19,
+  isCombinedInput ? "Combined app.asar must receive all 21 patches" : "server.asar must receive exactly the 19 server patches"
 );
 const desktopBaseline = isCombinedInput
   ? baseline
@@ -5420,7 +5533,7 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     // B1. Linux combined ASAR receives all 21 ALL_PATCHES (19 server + 2 desktop) + all 6 external runtime assets
     const linuxCombinedOut = path.join(tmpRoot, "linux-combined.asar");
     const linuxPatches = applicablePatchesForArchive(combinedRaw, ALL_PATCHES);
-    assert.equal(linuxPatches.length, 22, "Combined Linux app.asar must apply all 22 patches");
+    assert.equal(linuxPatches.length, 21, "Combined Linux app.asar must apply all 21 patches");
     buildPatchedArchive(combinedRaw, linuxPatches, linuxCombinedOut);
     const linuxVerified = readAsar(linuxCombinedOut);
     verifyRuntimeAssets(linuxVerified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "files-explorer-ui", "floating-panels-ui", "tab-bar-ui"]);

@@ -10,7 +10,7 @@
 
 | 补丁 | Marker | 目标 |
 | --- | --- | --- |
-| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V36` | `ChatView-*.js` |
+| `workspace-floating-panels` | `T3_WORKSPACE_FLOATING_PANELS_V37` | `ChatView-*.js` |
 | `workspace-floating-tab-bar` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `RightPanelTabs-*.js` |
 | `workspace-floating-preview-toolbar` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | `PreviewPanel-*.js` |
 | `workspace-floating-preview-responsive` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V3` | `main-*.js` |
@@ -101,6 +101,7 @@
 - 响应式：`main-*.js` 中的 `previewOverlayStyle`。
 - 预览状态：`ServerUpdateAction-*.js` 中含 `fittedSourceContent` / `presentContent` / `activityByTabId` 的 store。
 - 新版若把 sheet viewport/portal 结构改掉，`editPreviewPresentation` 必须同时支持旧/新模板。
+- 0.1.17：壳组件新增 `threadRef`，布局层不再传 `previewSessions` / `desktopByTabId` / `previewRuntimeTabId`（壳属性按三种形态匹配，运行时只在有值时透传）；内置浏览器「打开」回调可内联在 `.then(...)` 里，用括号配对定位后包装命名或内联两种处理函数。
 
 ## 6. 测试映射
 

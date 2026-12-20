@@ -119,6 +119,10 @@ async function run() {
     fs.writeFileSync(codexFixture, `@echo off\r\n"${process.execPath}" "${path.join(__dirname, "fixtures", "codex-app-server.cjs")}" %*\r\n`);
     fs.writeFileSync(path.join(home, "userdata", "settings.json"), JSON.stringify({
       providers: { codex: { binaryPath: codexFixture, homePath: codexHome } },
+      // A second Codex account: two instances share one driver icon, so the picker must tag both.
+      providerInstances: {
+        codex_baro: { driver: "codex", displayName: "baro", enabled: true, config: { binaryPath: codexFixture, homePath: codexHome } },
+      },
     }));
     const port = await availablePort();
     const origin = "http://127.0.0.1:" + port;
@@ -158,6 +162,19 @@ async function run() {
       return result.result.value;
     };
     await page("Runtime.enable");
+    // Client settings, off by default: real users turn them on, and they are what mount the usage and machine
+    // load cards in the thread details panel (the 0.1.17 crash only happened with usage on). Seed them before
+    // the app reads localStorage.
+    await page("Page.enable");
+    await page("Page.addScriptToEvaluateOnNewDocument", { source: `try {
+      const key = "t3code:client-settings:v1";
+      const settings = JSON.parse(localStorage.getItem(key) || "{}");
+      if (settings.threadDetailsUsageEnabled !== true || settings.threadDetailsItems?.machineLoad !== true) {
+        settings.threadDetailsUsageEnabled = true;
+        settings.threadDetailsItems = { ...(settings.threadDetailsItems || {}), machineLoad: true };
+        localStorage.setItem(key, JSON.stringify(settings));
+      }
+    } catch {}` });
     await page("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await page("Page.navigate", { url });
     // 0.1.15 shows a first-run agent setup screen before the app shell.
@@ -337,6 +354,21 @@ async function checkWorkspace(evaluate, page, project) {
     console.log(layout + ": 14 theme/appearance combinations passed");
   }
   await matrix("single");
+  // 0.1.17 regression (real desktop crash): the host usage-details component stopped receiving `providers`, so
+  // the replaced T3DetailsUsageRings threw "Cannot read properties of undefined (reading 'find')" on first
+  // render and blanked the thread view. The details panel is open on a new chat; with threadDetailsUsageEnabled
+  // it must mount the usage card (session and 7d windows with percentages) instead of crashing.
+  await until("thread details usage card", () => evaluate(`(() => {
+    const details = document.querySelector('[data-workspace-area="details"]');
+    return !!document.getElementById('thread-details-usage-heading') && !!details
+      && /\\b7d\\b/.test(details.textContent) && /\\d+%/.test(details.textContent);
+  })()`));
+  // The machine-load card reads host resource atoms whose shape changed in 0.1.17 (cpu/io pressure split).
+  await until("thread details machine load card", () => exists("#thread-details-machine-load-heading"));
+  assert(
+    await evaluate("!document.body.innerText.includes('Something went wrong')"),
+    "Thread details crashed the thread view (usage limits or machine load)"
+  );
   // The tray reuses the host project dropdown: it must open from the pill, list the project and close again.
   await click(".t3e-nc-tray [data-draft-project-trigger]");
   await until("project dropdown", () => evaluate(`(() => {
@@ -513,6 +545,26 @@ async function checkWorkspace(evaluate, page, project) {
   await click('.t3e-speed-opt[data-speed-tier="standard"]');
   await until("standard speed restored", () => exists('.t3e-speed-opt[data-speed-tier="standard"][aria-checked="true"]'));
   console.log("Three compact speed tiers and active Fast indicator passed");
+  // Multi-account marker is the host's own ProviderIcon badge (initials, inline), not an enhancer element.
+  const hostBadge = 'span.pointer-events-none.font-bold.tracking-wide';
+  const accountTags = await evaluate(`({
+    trigger: document.querySelector('.t3e-model-trigger ${hostBadge}')?.textContent ?? null,
+    visible: (() => { const el = document.querySelector('.t3e-model-trigger ${hostBadge}'); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })(),
+    custom: document.querySelectorAll('.t3e-acct-tag').length,
+  })`);
+  assert(/^[A-Z0-9]{2}$/.test(accountTags.trigger || "") && accountTags.visible, "Two accounts of one provider must show the host initials badge on the model trigger: " + JSON.stringify(accountTags));
+  assert.equal(accountTags.custom, 0, "the enhancer must not render its own account tag");
+  // The "Switch provider & model" label is only a tooltip; the effort header itself is the switch button.
+  await click('.t3e-effort-switch-btn');
+  await until("harness chips carry the host initials badge", () => evaluate(`(() => {
+    const chips = Array.from(document.querySelectorAll('.t3e-harness-chip'));
+    const tag = (chip) => chip.querySelector('${hostBadge}')?.textContent;
+    return chips.length >= 2 && chips.every((chip) => /^[A-Z0-9]{2}$/.test(tag(chip) || '')) &&
+      chips.some((chip) => chip.textContent.includes('baro') && tag(chip) === 'BA') &&
+      chips.some((chip) => chip.textContent.includes('Codex') && tag(chip) === 'CO');
+  })()`));
+  await capture("harness-account-tags", { dismissBanner: false });
+  console.log("Multi-account host icon badges passed");
   await key("Escape", "Escape", 27);
   await click('.t3e-plus-btn');
   await until("attachment search input", () => exists('.t3e-plus-panel input'));

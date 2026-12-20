@@ -7,7 +7,7 @@
 **让 T3 Code 更接近 ChatGPT 桌面版**<br/>
 更顺眼的整体界面 · 更干净的隐私去遥测 · 后台系统托盘 · 更顺手的对话与多浮窗工作区
 
-<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.6-7c3aed?style=flat-square" alt="正式发行版 v0.2.6" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.16"><img src="https://img.shields.io/badge/T3_Code-0.1.16-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
+<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.7-7c3aed?style=flat-square" alt="正式发行版 v0.2.7" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.17"><img src="https://img.shields.io/badge/T3_Code-0.1.17-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
 
 **[⬇ 下载最新正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** · [实机演示](#实机演示) · [核心体验](#核心体验) · [快速开始](#快速开始) · [按需搭配](#按需搭配) · [AI 定制主题](#ai-一键安装与主题定制) · [文档导航](#文档导航)
 
@@ -114,7 +114,7 @@ T3 Code `0.1.15` 原版与增强版的前后对比。先看整体界面，展开
 | **全局视觉效果优化** | 按渲染尺寸分级的图标线宽（`1.35 / 1.5 / 1.55 / 1.65px`，对齐 Codex 有效笔画）、正文/代码/时间线排版与间距对齐、圆角表单与胶囊工具栏、文件预览/浏览器/终端与状态卡质感统一 | [详情](docs/modules/theme.md#设计规范) |
 | **右下角后台系统托盘** | 点 `×` 隐藏到托盘不中断长任务，单击立刻唤回，右键随时切换「直接退出」或彻底关闭 | [详情](docs/modules/desktop-tray.md) |
 | **全链路隐私与去遥测** | 关闭匿名上报、停止读取本机 Claude / Codex 账号文件，并在桌面端拦截遥测域名 | [说明](docs/modules/privacy.md) |
-| **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（最高档星空流光）、Standard / Fast / Ultrafast 速度档位与 Ultracode 开关、`5h/7d` 双环额度、机器负载三环与底栏实时 `tok/s` | [详情](docs/modules/usage-rings.md) |
+| **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（最高档星空流光）、Standard / Fast / Ultrafast 速度档位与 Ultracode 开关、`5h/7d` 双环额度、机器负载三环与底栏实时 `tok/s`、多账号时图标带官方首字母角标（如 `BA`） | [详情](docs/modules/usage-rings.md) |
 | **对话时间线与行内 Diff** | 同文件连续读写自动折叠去重，对话内点击直出红绿语法高亮 Diff，文件栏升级为三段变更视图 | [详情](docs/modules/timeline.md) |
 | **工作区启动台与多浮窗** | 侧栏常驻搜索与最近搜索历史、新标签页搜索栏与单键启动、标签拖出变可缩放浮窗、全屏主对话状态胶囊、`Alt+S` 一键左右互换 | [详情](docs/modules/floating-panels.md) |
 
@@ -209,13 +209,13 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 ## 版本号规范与客户端适配规则
 
-本项目遵循语义化版本（SemVer 2.0.0），由 [lib/version.cjs](lib/version.cjs) 与 [package.json](package.json) 统一管理。当前源码版本为 **`v0.2.6`**，执行 `node cli.cjs --version` 可查看本地版本。
+本项目遵循语义化版本（SemVer 2.0.0），由 [lib/version.cjs](lib/version.cjs) 与 [package.json](package.json) 统一管理。当前源码版本为 **`v0.2.7`**，执行 `node cli.cjs --version` 可查看本地版本。
 
 - **小版本（`0.x.y`，如 `v0.2.1`）**：包含自身缺陷修复、样式/跨主题调整、文档修订，以及**对 T3 Code 客户端的常规小版本适配**（仅刷新基线哈希与少量定位锚点，不改模块架构与补丁集）。
 - **中版本（`0.x.0`，如 `v0.2.0`、`v0.3.0`）**：新增或重构功能模块（`PACKS` / `PRESETS` 变化）、重构外置运行时，或适配导致多补丁重写、不再兼容上一代架构的 T3 Code 大改版。
 - **主版本（`x.0.0`）**：工具自身底层机制或 CLI/配置格式发生不兼容换代。
 - **预览版（`vMAJOR.MINOR.PATCH-<alpha|beta|preview|rc>.<N>`）**：仅在大改版转正前的公开试测阶段使用，验证收口后转正为正式版并更新 GitHub `Latest`；已公开的标签与发行包不原地覆写，入口下载链接固定指向 `/releases/latest`。
-- 工具版本号与所适配的官方 T3 Code 基线版本（`0.1.16`）相互独立。只支持当前最新正式版，旧版本不保证；T3 Code `0.1.13` 请用 [`v0.2.2`](https://github.com/Barometer-2002/t3code-enhancer/releases/tag/v0.2.2)。
+- 工具版本号与所适配的官方 T3 Code 基线版本（`0.1.17`）相互独立。只支持当前最新正式版，旧版本不保证；T3 Code `0.1.13` 请用 [`v0.2.2`](https://github.com/Barometer-2002/t3code-enhancer/releases/tag/v0.2.2)。
 
 ## 安装与使用教程
 
@@ -261,11 +261,11 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 ##### 方式 A：官方 AppImage（推荐，独立运行不影响官方版）
 
-1. 准备好官方 [T3 Code 0.1.16 AppImage](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16)。
+1. 准备好官方 [T3 Code 0.1.17 AppImage](https://github.com/pingdotgg/t3code/releases/tag/v0.1.17)。
 2. 在解压目录运行：
    ```bash
    chmod +x install.sh
-   ./install.sh install --appimage ~/Downloads/T3-Code-0.1.16-x86_64.AppImage
+   ./install.sh install --appimage ~/Downloads/T3-Code-0.1.17-x86_64.AppImage
    ```
 3. 通过生成的快捷脚本启动增强版：
    ```bash
@@ -372,7 +372,7 @@ node cli.cjs uninstall    # Windows 可以直接双击 uninstall.cmd
 
 - 隐私：`no-telemetry`、`no-telemetry-relay`、`no-telemetry-client`、`no-telemetry-ui`、`no-telemetry-desktop`
 - 时间线：`timeline-collapse`、`timeline-collapse-summary`
-- Diff：`inline-file-diff`、`inline-file-diff-side-reveal`、`inline-file-diff-quiet-review-toast`
+- Diff：`inline-file-diff`、`inline-file-diff-side-reveal`
 - 浮窗：`workspace-floating-panels`、`workspace-floating-tab-bar`、`workspace-floating-preview-toolbar`、`workspace-floating-preview-responsive`、`workspace-floating-mini-player`、`workspace-floating-preview-surface`、`workspace-floating-preview-store`
 
 </details>
