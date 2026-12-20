@@ -313,7 +313,7 @@ node tests/verify-patchset.cjs <原版归档>...    # npm run test:patchsets -- 
 | 0.1.17 | 文件树原生开关处理器尾部多出 `settleFileReveal` 调用 | 开关锚点落空 | 锚点尾部允许任意附加语句 |
 | 0.1.17 | `DiffPanel` 在选区之前多出一个 `let X=hook(a,b),Y=` 查询 | 宽松的「检查点尾部」锚点命中它，`t3GitMode` 在 `let` 之前被读取，Diff 面板一打开就报 `Cannot access 't3GitMode' before initialization`。探测和单元测试都通过，只有真实浏览器能暴露 | 优先匹配后面紧跟 keep-last 缓存 `Y=cache(key,X.data,X.error===null)` 的查询，并断言锚点位于选区之后；用 e2e 点开 Diff 验证 |
 | 0.1.17 | 时间线「+N −M」计数格式化器从模块级函数变成组件内局部 `r=new Intl.NumberFormat(..).format` | 桥接在模块作用域里引用同名 `r`，实际是 Vite preload 助手，调用即抛 `e is not a function`，整个对话区空白 | 桥接前确认名字是模块级绑定（顶层声明或非 preload 的导入）；格式化器取不到时运行时退回 `Intl.NumberFormat` |
-| 0.1.17 | 时间线工作行图标槽的类名 `w-6` 变 `min-w-6`，槽与内框都带 24px 最小宽 | 主题里 16px 的覆盖落空，「已工作」标签与首个图标错位 4px | 选择器同时匹配两种类名并重置 `min-width`；主题 CSS 总长不能超过 100000 字符，超出时整份主题被静默丢弃 |
+| 0.1.17 | 时间线工作行图标槽的类名 `w-6` 变 `min-w-6`，槽与内框都带 24px 最小宽 | 主题里 16px 的覆盖落空，「已工作」标签与首个图标错位 4px | 选择器同时匹配两种类名并重置 `min-width`；主题 CSS 压缩后总长不能超过 100000 字符，超出时整份主题被静默丢弃 |
 | 0.1.17 | `ReadOnlyThreadTimeline` 行声明尾部多出无初值声明符 | 时间线行数统计锚点落空 | 尾部声明符允许有无初值 |
 | 0.1.17 | 会话详情里的用量限制组件不再从 props 收 `providers`，改用 `environmentId` 自己从 atom 取 | 被替换的 `T3DetailsUsageRings` 仍读 `props.providers`，额度解析在 `providers.find` 处抛 `Cannot read properties of undefined (reading 'find')`，整个线程视图变成“Something went wrong”。只有打开“线程详情里显示用量限制”设置才触发，默认关，探测、单元测试和原来的 e2e 都看不到 | 从宿主组件源码抽出 providers 的取法（四个可选绑定），没有 `props.providers` 时用它们补齐；运行时对非数组 `providers` 返回 `null`，宿主解析器抛错不再冒泡；e2e 开启用量和机器负载两项设置并要求详情面板渲染这两张卡 |
 | 0.1.17 | 宿主 `ProviderIcon` 自带实例角标（`showBadge` / `badgeText`），规则在 `shouldShowInstanceBadge` / `getInstanceBadgeText` 里 | 自己算“名称前两个字母”会和官方规则（多词取首字母、重名消歧、强调色）不一致 | 运行时只转发宿主两个函数的结果给 `ProviderIcon`；补丁用 `optionalModernAlias` 解析，解析不到就不注入（不显示角标），`verify` 对 0.1.17+ 归档要求两个绑定都指向真实宿主函数 |

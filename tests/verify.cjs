@@ -27,7 +27,7 @@ const inlineFileDiff = require("../lib/patches/inline-file-diff.cjs");
 const filesChangesExplorer = require("../lib/patches/files-changes-explorer.cjs");
 const workspaceFloatingPanels = require("../lib/patches/workspace-floating-panels.cjs");
 const { workspaceFloatFrame, workspaceSnapFrame, defaultChatFloatFrame, defaultPreviewFloatFrame, serializePreviewFloatFrame, restorePreviewFloatFrame, chatPillFrame, placeSurfaceFloat } = workspaceFloatingPanels;
-const { SOURCE_THEME_PATH, extractOfficialTheme, installThemeAt, prepareThemeTransaction, uninstallTheme, getThemeStatus } = require("../lib/theme-manager.cjs");
+const { SOURCE_THEME_PATH, extractOfficialTheme, compactThemeCss, getBundledThemeTexts, installThemeAt, prepareThemeTransaction, uninstallTheme, getThemeStatus } = require("../lib/theme-manager.cjs");
 
 // Runtime modules under lib/runtime are plain ESM without imports. Load them the way the
 // ASAR does (as a standalone script) so tests exercise the real shipped source, and hand
@@ -107,10 +107,22 @@ const themeRaw = fs.readFileSync(SOURCE_THEME_PATH, "utf8");
 const theme = JSON.parse(themeRaw);
 assert.equal(theme.name, "ChatGPT App");
 // 宿主 THEME_CSS_MAX_LENGTH = 100000：超出时整份主题被静默丢弃（不是截断），所以这里必须是硬上限，不能放宽。
+// 实际安装给宿主的是压缩后的 css（去注释、折叠空白），上限按压缩后的长度算；源文件可以比它长。
+const installedThemeCss = JSON.parse(getBundledThemeTexts().fullText).css;
 assert(
-  theme.css.length > 1000 && theme.css.length < 100000,
-  `Theme CSS must stay under the host's 100000-char limit (the host drops the WHOLE theme beyond it); got ${theme.css.length}`
+  theme.css.length > 1000 && installedThemeCss.length < 100000,
+  `Installed theme CSS must stay under the host's 100000-char limit (the host drops the WHOLE theme beyond it); got ${installedThemeCss.length}`
 );
+assert.equal(compactThemeCss(installedThemeCss), installedThemeCss, "compactThemeCss must be idempotent on the bundled theme");
+for (const marker of ["/* === LAYER 1:", "/* === LAYER 2:", "/* === LAYER 3:"]) {
+  assert(installedThemeCss.includes(marker), `Compaction must keep the layer boundary comment: ${marker}`);
+}
+assert.equal(
+  compactThemeCss("/* drop */ a  :hover , b   >   c {\n  content: \"x  ,  y\" ;\n  width: calc(1px  +  2px) ;\n}\n@media screen and  (min-width: 1px) { a{ color:red } }"),
+  "a :hover,b > c{content: \"x  ,  y\";width: calc(1px + 2px);}@media screen and (min-width: 1px){a{color:red}}",
+  "compactThemeCss must keep descendant/combinator/calc spaces and string contents, and drop only safe whitespace"
+);
+assert.equal(compactThemeCss("/* === LAYER 2: x === */ a { b: c }"), "/* === LAYER 2: x === */ a{b: c}", "compactThemeCss must keep LAYER marker comments");
 assert(theme.css.includes("non-scaling-stroke"), "Missing unified icon non-scaling-stroke rule");
 assert(!theme.css.includes("-webkit-mask-image"), "Should not contain heavy icon mask overrides");
 const l1 = theme.css.indexOf("/* === LAYER 1:");
@@ -148,7 +160,7 @@ assert.deepEqual(
   findUndeclaredIdentifiers("function ok(){let x=1;return ()=>x}", new Set()),
   []
 );
-console.log("   OK (total css:", theme.css.length, "chars | official layer:", officialTheme.css.length, "chars)");
+console.log("   OK (source css:", theme.css.length, "chars | installed css:", installedThemeCss.length, "chars | official layer:", officialTheme.css.length, "chars)");
 
 console.log("2. Unit testing timeline-collapse cascade logic...");
 const before = [
