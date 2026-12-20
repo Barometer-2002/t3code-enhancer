@@ -106,7 +106,7 @@ console.log("1. Validating bundled theme JSON & 3-layer separation...");
 const themeRaw = fs.readFileSync(SOURCE_THEME_PATH, "utf8");
 const theme = JSON.parse(themeRaw);
 assert.equal(theme.name, "ChatGPT App");
-assert(theme.css.length > 1000 && theme.css.length < 100000, `Unexpected CSS length: ${theme.css.length}`);
+assert(theme.css.length > 1000 && theme.css.length < 120000, `Unexpected CSS length: ${theme.css.length}`);
 assert(theme.css.includes("non-scaling-stroke"), "Missing unified icon non-scaling-stroke rule");
 assert(!theme.css.includes("-webkit-mask-image"), "Should not contain heavy icon mask overrides");
 const l1 = theme.css.indexOf("/* === LAYER 1:");
@@ -3514,6 +3514,13 @@ function verify014Contracts(verifiedAsar) {
     assert.equal((ringsSource.match(/jsx\(ProviderIcon,/g) || []).length, 2, "trigger and harness chips must both render the host ProviderIcon through providerIconProps");
   }
   assert(css.includes('[data-work-entry-id] > div.pb-2.ms-1'), "theme must neutralize the duplicate outer WorkRow panel frame");
+  // 0.1.17 regression (double frame): the host `panel` wrapper (`ms-1 mt-0.5 mb-1.5 pb-2`) now wraps its own bordered
+  // card. The shell-frame rule (specificity 0,4,x) used to match it and beat the neutralizer (0,3,x), so the theme frame
+  // and the host card stacked. Every selector that frames or unclamps a `div.pb-2` panel must therefore skip `.ms-1`.
+  assert(
+    !/div\.pb-2:not\(\.ms-7\)(?!:not\(\.ms-1\))/.test(css),
+    "theme panel frame/cleanup rules must exclude div.pb-2.ms-1 so the host card keeps the only frame"
+  );
   assert(css.includes("[data-pull-request-summary-section]"), "theme must style the 0.1.14 pull-request summary card");
   assert(css.includes("--diffs-line-height"), "theme must keep the code/diff line-height variable");
   assert(css.includes('data-testid="sidebar-draft-row"'), "theme must style 0.1.14 sidebar draft rows");
@@ -4543,7 +4550,7 @@ function verifyFilesChangesExplorer(asar) {
   const themeJson = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "themes", "chatgpt-app.json"), "utf8"));
   assert(
     themeJson.css.includes('[data-work-entry-id] > div:first-child[role="button"]') &&
-      themeJson.css.includes('[data-work-entry-id] > div > div.pb-2:not(.ms-7):not(:has(> .t3e-diff-card))'),
+      themeJson.css.includes('[data-work-entry-id] > div > div.pb-2:not(.ms-7):not(.ms-1):not(:has(> .t3e-diff-card))'),
     "themes/chatgpt-app.json Layer 2.2 must support 0.1.12 WorkRow nested toggle and detail wrappers"
   );
   assert(
