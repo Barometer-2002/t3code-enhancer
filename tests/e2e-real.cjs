@@ -672,6 +672,87 @@ async function checkWorkspace(evaluate, page, project) {
   await click('[aria-label="Toggle right panel"]');
   await until("right panel closed", async () => !await exists('[data-right-panel-tabbar]'));
 
+  // Expanded bodies (0.1.17). A task list and an MCP call (arguments plus JSON result) have no card of their own, so the
+  // theme frames them; the host's own command-output card keeps its single frame. Cards start on the row icon column
+  // and thinking text on the label column, so every expanded row reads as one aligned stack.
+  await click('[contenteditable="true"]');
+  await page("Input.insertText", { text: "Run the fixture tool-bodies turn." });
+  await key("Enter", "Enter", 13);
+  await until("completed tool-bodies turn", () => evaluate("document.body.textContent.includes('Tool bodies completed.')"));
+  await theme("chatgpt-app", "light");
+  // One probe both expands the rows (each pass clicks whatever is still closed) and reports their frames and text edges.
+  const bodiesProbe = `async expand => {
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const r1 = n => Math.round(n * 10) / 10;
+    const textLeft = el => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walker.nextNode());) {
+        if (!node.nodeValue.trim()) continue;
+        const range = document.createRange();
+        range.setStart(node, 0);
+        range.setEnd(node, 1);
+        const box = range.getBoundingClientRect();
+        if (box.width > 0) return r1(box.left);
+      }
+      return null;
+    };
+    const types = ["todo_list", "dynamic_tool", "reasoning", "command_execution"];
+    const pick = type => Array.from(document.querySelectorAll('[data-v2-item-type="' + type + '"]'))
+      .find(row => type !== "command_execution" || row.textContent.includes("git status"));
+    const closed = 'button[aria-expanded="false"], [role="button"][aria-expanded="false"]';
+    if (expand) {
+      const folds = Array.from(document.querySelectorAll('[data-timeline-row-kind="turn-fold"] button[aria-expanded]'));
+      const last = folds[folds.length - 1];
+      if (last?.getAttribute("aria-expanded") === "false") { last.click(); await sleep(500); }
+      const toggles = [
+        ...document.querySelectorAll('[data-timeline-row-kind="work-toggle"] button[aria-expanded="false"]'),
+        ...types.flatMap(type => Array.from(pick(type)?.querySelectorAll(closed) ?? [])),
+      ];
+      for (const toggle of toggles) { toggle.click(); await sleep(250); }
+    }
+    const rows = {};
+    for (const type of types) {
+      pick(type)?.scrollIntoView({ block: "center", behavior: "instant" });
+      await sleep(120);
+      const row = pick(type);
+      if (!row) continue;
+      const panel = row.querySelector("div.pb-2.ms-1");
+      const body = row.querySelector("div.ms-7");
+      const card = panel?.querySelector(".rounded-lg.border");
+      const label = row.querySelector("p, .truncate");
+      const icon = row.querySelector("svg");
+      const style = panel && getComputedStyle(panel);
+      rows[type] = {
+        icon: icon ? r1(icon.getBoundingClientRect().left) : null,
+        label: label ? textLeft(label) : null,
+        body: body ? textLeft(body) : null,
+        panel: panel ? { left: r1(panel.getBoundingClientRect().left), border: style.borderTopWidth, radius: style.borderTopLeftRadius,
+          background: style.backgroundColor, font: style.fontFamily } : null,
+        card: card ? { left: r1(card.getBoundingClientRect().left), border: getComputedStyle(card).borderTopWidth } : null,
+      };
+    }
+    const ready = types.every(type => rows[type] && (type === "reasoning" ? rows[type].body !== null : rows[type].panel));
+    return { ready, rows };
+  }`;
+  await until("tool-bodies rows expanded", async () => (await evaluate("(" + bodiesProbe + ")(true)")).ready);
+  const bodyRows = (await evaluate("(" + bodiesProbe + ")(false)")).rows;
+  for (const type of ["todo_list", "dynamic_tool"]) {
+    const { icon, panel } = bodyRows[type];
+    assert.equal(panel.border, "1px", type + " body has no host card, so the theme must frame it: " + JSON.stringify(bodyRows[type]));
+    assert.equal(panel.radius, "12px", type + " card radius");
+    assert.notEqual(panel.background, "rgba(0, 0, 0, 0)", type + " card background");
+    assert(/Consolas|Menlo|monospace/.test(panel.font), type + " body must keep the code typeface: " + panel.font);
+    assert(Math.abs(panel.left - icon) <= 1.5, type + " card edge " + panel.left + " must sit on the row icon column " + icon);
+  }
+  const command = bodyRows.command_execution;
+  assert.equal(command.panel.border, "0px", "the host's own command card must keep a single frame: " + JSON.stringify(command));
+  assert.equal(command.card?.border, "1px", "the host's own command card keeps its frame: " + JSON.stringify(command));
+  assert(Math.abs(command.card.left - command.icon) <= 1.5, "command card edge " + command.card.left + " must sit on the row icon column " + command.icon);
+  const thought = bodyRows.reasoning;
+  assert(thought.label !== null && Math.abs(thought.body - thought.label) <= 1.5, "thinking text " + thought.body + " must sit on the label column " + thought.label);
+  await capture("conversation-tool-bodies");
+  console.log("Task list and MCP bodies are carded, the host command card keeps one frame, and card and text edges align");
+
   await click('[aria-label="Toggle right panel"]');
   await until("conversation right panel", () => exists('[data-right-panel-tabbar]'));
   if (!await exists('.t3e-launcher-grid')) await click('.t3e-new-tab-add');

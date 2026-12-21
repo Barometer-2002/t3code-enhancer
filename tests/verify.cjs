@@ -3537,6 +3537,21 @@ function verify014Contracts(verifiedAsar) {
     !/div\.pb-2:not\(\.ms-7\)/.test(css) && css.includes("div.pb-2:not(.ms-7,.ms-1):not(:has(> .t3e-diff-card))"),
     "theme panel frame/cleanup rules must exclude div.pb-2.ms-1 (via :not(.ms-7,.ms-1)) so the host card keeps the only frame"
   );
+  // 0.1.17 expanded bodies that have no card of their own (task list, MCP/dynamic tool arguments and results, the
+  // "restarted and resumed" notice) lost both the theme card and its code typography when the rule above started to
+  // skip every `.ms-1` panel: they fell back to the host's thin default monospace text, flush against the left edge.
+  // They get a card again, but never when the host card or the inline diff card is inside (that would be a double
+  // frame), and the edges line up: cards start at the row icon column, thinking text at the row label column.
+  assert(
+    css.includes(":is([data-work-entry-id] > div, [data-work-entry-id] > div > div).pb-2.ms-1:not(:has(.rounded-lg.border, .t3e-diff-card)) {"),
+    "theme must card the 0.1.17 expanded bodies that have no card of their own (task list, tool arguments, restart notice)"
+  );
+  assert(
+    css.includes("margin: 4px 0 6px 24px !important; padding: 0 6px 0 0 !important; color: var(--cx-ink-2) !important;") &&
+      css.includes('[data-timeline-row-kind="work"] > div > section > [data-work-entry-id] { padding-left: 4px !important; }') &&
+      css.includes("[data-work-entry-id] div.cursor-auto.ms-1:not(.pb-2) { margin-inline-start: 0 !important; }"),
+    "theme must align thinking text with the row label column and every expanded card with the row icon column"
+  );
   assert(css.includes("[data-pull-request-summary-section]"), "theme must style the 0.1.14 pull-request summary card");
   assert(css.includes("--diffs-line-height"), "theme must keep the code/diff line-height variable");
   assert(css.includes('data-testid="sidebar-draft-row"'), "theme must style 0.1.14 sidebar draft rows");
