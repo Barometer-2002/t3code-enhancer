@@ -2186,7 +2186,7 @@ function verifyUsageRingsUX(asar) {
       addEventListener(type, fn) { this[type] = fn; }, setPointerCapture() {},
     });
     const track = { ...node(), offsetWidth: 212, getBoundingClientRect: () => ({ left: 100, width: 212 }) };
-    const button = node(), thumb = node();
+    const button = { ...node(), offsetWidth: 28 }, thumb = node();
     const nodes = { ".t3e-slider-track": track, ".t3e-cosmic-btn": button, ".t3e-slider-thumb": thumb,
       ".t3e-lenses-svg path": null, ".t3e-infinity-ink": null };
     cosmicTree.props.ref.current = { ...node(), offsetWidth: 248, querySelector: (s) => s in nodes ? nodes[s] : node() };
@@ -2205,6 +2205,13 @@ function verifyUsageRingsUX(asar) {
     tick(1000);
     assert.equal(track.dataset.burst, "true");
     track.pointerdown(event(299));
+    track.pointermove(event(334));
+    tick(1100);
+    assert.equal(track.style["--t3e-x"], "208.185px", "the button center is still in the elastic range");
+    track.pointerup(event(334));
+    assert.equal(cosmicToggled, false, "hovering over the button cannot start the hold");
+    tick(1000);
+    track.pointerdown(event(299));
     track.pointermove(event(379));
     tick(500);
     assert.equal(track.style["--t3e-x"], "213.560px");
@@ -2222,6 +2229,14 @@ function verifyUsageRingsUX(asar) {
     track.pointerup(event(374));
     track.lostpointercapture(event(374));
     assert.equal(cosmicToggled, true);
+    const atButton = x => ({ ...event(x), target: button, currentTarget: button });
+    button.pointerdown(atButton(334));
+    button.pointermove(atButton(320));
+    assert.equal(cosmicToggled, true, "14px still resists unlocking");
+    button.pointermove(atButton(319));
+    button.pointerup(atButton(319));
+    button.click({ detail: 1 });
+    assert.equal(cosmicToggled, false, "15px unlocks and the following click must not relock");
     unmount();
   }
   states.length = 0;

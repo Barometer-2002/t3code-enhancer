@@ -8,7 +8,7 @@
 
 Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-account.md) 补丁提供。
 
-- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V49`，保留 V1–V48 识别）
+- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V50`，保留 V1–V49 识别）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ChatView-*.js`
 - 归属 Pack：`composer`
@@ -34,7 +34,7 @@ Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-a
 - 选择模型面板：2×2 Harness 网格（超过 4 个可展开）、模型搜索、按 Claude / Codex 切换额度视图、访问权限切换、思考深度直达。
 - **思考深度**使用 24px 轨道、28px 白球和 4px 刻度。拖动时白球跟随指针，松手、点击、方向键和滚轮调档时使用同一组弹簧（刚度 300，阻尼 27）。位置按档位插值，首尾中心距轨道边缘 13px。速度档开启时，已填刻度向左退场，14 粒流光从右向左经过。
 - **最高档**显示用量提示。白球抵达时触发 16 粒爆散，蓝紫色渐变用 120px 柔边在 2 秒内从右向左展开。WebGL 只控制渐变亮度，缺少 WebGL 时仍有 CSS 渐变。轨道星群由 Canvas 绘制，接管时隐藏静态刻度。
-- **持续模式**仅在宿主提供独立开关时出现。点 `∞` 可直接切换或返回原档。拖过最高档后，白球的额外位移按 `26n(1 − 0.44n)` 计算，`n` 是超出距离与 80px 之比，上限为 1。到 80px 开始描绘 `∞`，退到 73px 及以内取消计时。蓄满 1 秒时白球与按钮融合，松手才提交。提前松手回到最高档，取消指针、切走窗口或按 Esc 不会提交。已锁定时向左拉 15px 脱锁。
+- **持续模式**仅在宿主提供独立开关时出现。点 `∞` 可直接切换或返回原档。从白球拖过最高档后，白球的额外位移按 `26n(1 − 0.44n)` 计算，`n` 是超出距离与 80px 之比，上限为 1。指针到达 `∞` 圆心（相距 35px）时，白球只移动约 9.19px。到 80px 开始描绘 `∞`，退到 73px 及以内取消计时。蓄满 1 秒时白球与按钮融合，松手才提交。提前松手回到最高档，取消指针、切走窗口或按 Esc 不会提交。已锁定时从按钮向左拉 15px 脱锁。
 - **速度档位**：模型与推理弹窗显示当前模型支持的 Standard / Fast / Ultrafast；Fast 实心单闪电，Ultrafast 紫色双闪电；只支持两档的模型继续显示两档。解析逻辑：`t3ClassifySpeedTier()` / `t3ResolveSpeedOptions()`。
 - **Ultracode 开关**由 `findSpeedTrait` 单独提供。存在思考深度档位时用滑块右侧的 `∞` 控制，缺少档位时显示独立开关行。两种入口均调用宿主的 `changeBoolean`。速度档位单独控制，不支持速度档位的模型隐藏左上角闪电。
 
