@@ -39,8 +39,10 @@
 - 底栏左下角与右侧详情面板统一为同心双环：外环 7d、内环 5h（窗口顺序由 `t3PairUsageWindows()` 统一）。
 - 按当前选中模型匹配额度池；多模型共享池自动归并。函数：`t3SelectPrimaryQuotaForModel()`。
 - 0.1.14 的 `resolveAccountLimits` 需要第 5 个参数 `model`；同时新增 `{kind:"pool"}` 额度池与 HTTP `quotaAccounts` 窗口。`t3ResolveLimits()` 会带上当前模型，并在账号维度找不到时回退到 pool 窗口，避免共享池额度显示为 `—`。
-- 低额度自动转警告橙/红；悬停展开「用量」卡：当前模型行带“当前”徽标，5h/7d 各自显示重置倒计时。
-- 右侧详情面板用 `T3DetailsUsageRings` / `T3DetailsContextRing` 替换宿主原生条形图区域。
+- 低额度在底栏环上自动转警告橙/红；悬停展开「用量」卡：每个额度池一张按供应商着色的淡底卡（Codex 绿、反重力紫、Claude 橙，账号自定义强调色优先），5h/7d 大号百分比加细进度条和重置倒计时，剩余低于 15% 标红，当前模型所在池带“当前”徽标。
+- 模型面板的账号卡两行显示：账号名，加“当前账号”或其他账号的最低剩余额度（低于 15% 标红）。
+- 卡片与面板动效只用 `transform` / `opacity`（约 140–160ms），`prefers-reduced-motion` 下关闭；思考深度滑块沿用原有过渡。
+- 右侧详情面板用 `T3DetailsUsageRings` / `T3DetailsContextRing` 替换宿主原生条形图区域；用量与悬停卡共用 `t3QuotaTile()`，上下文和机器负载为淡底环形卡。上下文剩余低于 15% 标红、占用 75% 起标橙。
 - **0.1.17 详情面板 props 变化**：宿主的用量详情组件不再收到 `providers`，改为用 `environmentId` / `cwd` 自己取（`filter(useAtomValue(ns.providersValueAtom(env)) ?? [], cwd)`）。补丁从该组件源码里抽出 `detailsProvidersAtom` / `detailsUseAtomValue` / `detailsFilterProviders` / `detailsEmptyProviders` 四个绑定，运行时在没有 `props.providers` 时用它们补齐，并把线程 `model` 作为 `resolveAccountLimits` 的第 5 个参数。`t3ResolveLimits()` 对非数组 `providers` 返回 `null`，并吞掉宿主解析器抛出的异常，避免装饰性额度面板拖垮整个线程视图。回归现象：详情面板一打开就报 `Cannot read properties of undefined (reading 'find')`（栈顶是 `t3ResolveLimits`）。
 
 ### 2.5 机器负载三环（0.1.14）
