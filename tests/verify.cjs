@@ -2146,7 +2146,12 @@ function verifyUsageRingsUX(asar) {
   assert.equal(bursts.length, 1, "entering max tier triggers purple radial sparkle burst");
   assert.equal(bursts[0].props.children.length, 10);
   assert.equal(findNodes(maxSliderTree, (n) => n.props?.className === "t3e-slider-fill-ultra").length, 1);
-  assert.equal(findNodes(maxSliderTree, (n) => n.props?.className === "t3e-slider-stars").length, 1);
+  assert.equal(findNodes(maxSliderTree, (n) => n.props?.className === "t3e-star").length, 28,
+    "starfield renders 28 individually scattered SVG stars without wallpaper tiling");
+  stateCursor = 0;
+  const zeroSliderTree = sandbox.T3EffortSlider({ steps: effortSteps, activeIndex: 0, disabled: false, onSelectIndex: () => {} });
+  assert.equal(findNodes(zeroSliderTree, (n) => n.props?.className === "t3e-slider-fill")[0].props["data-empty"], "true",
+    "lowest step renders neutral gray track with no blue fill");
   let cosmicToggled = null;
   stateCursor = 0;
   const cosmicTree = sandbox.T3EffortSlider({
@@ -2157,6 +2162,8 @@ function verifyUsageRingsUX(asar) {
     cosmicToggle: { label: "Persistent", onChange: (v) => { cosmicToggled = v; } },
     onSelectIndex: () => {},
   });
+  assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-slider-thumb")[0].props.style.left, "calc(100% + 23px)",
+    "cosmic mode glides the real thumb directly under the ∞ glyph without track reflow");
   const cosmicBtn = findNodes(cosmicTree, (n) => /\bt3e-cosmic-btn\b/.test(n.props?.className || ""))[0];
   assert(cosmicBtn && cosmicBtn.props["data-checked"] === "true", "standalone ∞ button merges as checked in cosmic mode");
   cosmicBtn.props.onClick();
