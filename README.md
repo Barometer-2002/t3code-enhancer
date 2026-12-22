@@ -115,7 +115,7 @@ T3 Code `0.1.15` 原版与增强版的前后对比。先看整体界面，展开
 | **右下角后台系统托盘** | 点 `×` 隐藏到托盘不中断长任务，单击立刻唤回，右键随时切换「直接退出」或彻底关闭 | [详情](docs/modules/desktop-tray.md) |
 | **全链路隐私与去遥测** | 关闭匿名上报、停止读取本机 Claude / Codex 账号文件，并在桌面端拦截遥测域名 | [说明](docs/modules/privacy.md) |
 | **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（最高档星空流光）、Standard / Fast / Ultrafast 速度档位与 Ultracode 开关、`5h/7d` 双环额度、机器负载三环与底栏实时 `tok/s`、多账号时图标带官方首字母角标（如 `BA`） | [详情](docs/modules/usage-rings.md) |
-| **Usage 账号额度** | Limits 标签先显示各供应商的推荐账号摘要，再逐账号列出额度和重置时间，可展开原版视图使用重置券 | [详情](docs/modules/usage-by-account.md) |
+| **Usage 账号额度** | Limits 标签按供应商分组整卡展示，每个账号一行配会话/7d 单环与倒计时，可展开原版视图使用重置券 | [详情](docs/modules/usage-by-account.md) |
 | **对话时间线与行内 Diff** | 同文件连续读写自动折叠去重，对话内点击直出红绿语法高亮 Diff，文件栏升级为三段变更视图 | [详情](docs/modules/timeline.md) |
 | **工作区启动台与多浮窗** | 侧栏常驻搜索与最近搜索历史、新标签页搜索栏与单键启动、标签拖出变可缩放浮窗、全屏主对话状态胶囊、`Alt+S` 一键左右互换 | [详情](docs/modules/floating-panels.md) |
 

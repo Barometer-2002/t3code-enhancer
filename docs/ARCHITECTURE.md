@@ -93,7 +93,7 @@ flowchart TD
 | 7 | `timeline-collapse-summary` | `chat` | `TIMELINE` | `apps/server/dist/client/assets/session-logic-*.js` | `T3_TIMELINE_SUMMARY_V5` | — |
 | 8 | `inline-file-diff` | `chat` | `DIFF` | `apps/server/dist/client/assets/ReadOnlyThreadTimeline-*.js` | `T3_INLINE_FILE_DIFF_V16` | `inline-diff-ui.mjs` |
 | 9 | `inline-file-diff-side-reveal` | `chat` | `DIFF` | `apps/server/dist/client/assets/DiffPanel-*.js` | `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V8` | — |
-| 10 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V47` | `usage-rings-ui.mjs` |
+| 10 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V48` | `usage-rings-ui.mjs` |
 | 11 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V9` | — |
 | 12 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_NEW_CHAT_LAYOUT_V16` | — |
 | 13 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V20` | `files-explorer-ui.mjs` |
@@ -105,7 +105,7 @@ flowchart TD
 | 19 | `workspace-floating-preview-surface` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerBrowserSurface-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `floating-panels-ui.mjs` |
 | 20 | `workspace-floating-preview-store` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerUpdateAction-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | — |
 | 21 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V4` | — |
-| 22 | `usage-by-account` | `composer` | — | `apps/server/dist/client/assets/usagePagePreferences-*.js` | `T3_USAGE_BY_ACCOUNT_V2` | `usage-by-account-ui.mjs` |
+| 22 | `usage-by-account` | `composer` | — | `apps/server/dist/client/assets/usagePagePreferences-*.js` | `T3_USAGE_BY_ACCOUNT_V3` | `usage-by-account-ui.mjs` |
 | 23 | `macos-user-data` | macOS 独立模式 | — | `apps/desktop/dist-electron/main.cjs` | `"t3code-enhancer-profile/electron"` | — |
 
 ### 同文件多补丁叠加顺序（极其关键）
