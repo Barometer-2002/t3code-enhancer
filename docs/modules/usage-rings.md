@@ -8,8 +8,8 @@
 
 Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-account.md) 补丁提供。
 
-- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V48`）
-- 运行时：`lib/runtime/usage-rings-ui.mjs`（约 5,000 行，零 `import`）
+- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V49`，保留 V1–V48 识别）
+- 运行时：`lib/runtime/usage-rings-ui.mjs`（零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ChatView-*.js`
 - 归属 Pack：`composer`
 
@@ -32,9 +32,11 @@ Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-a
 - 模型按钮与思考深度按钮合并为一个控件组：`[ 图标 模型名 ]` + `[ ▂▄▆ High ]`。
 - **多账号标记（复用官方图标规则）**：模型按钮和 Harness 网格的供应商图标直接用宿主 `ProviderIcon` 的 `showBadge` / `badgeText`，是否显示、显示什么都由宿主的两个函数决定，运行时只转发：`shouldShowInstanceBadge(entry, entries)`（同一 driver 有两个及以上账号，ACP 还要同 agent；或实例配了强调色）和 `getInstanceBadgeText(entry, entries)`（官方首字母算法：`baro` → `BA`、`Work Codex` → `WC`，重名时自动消歧）。图标 props 与官方选择器一致（`size: "compact"`、`className: "h-4"`、`indicatorBackground`）。补丁用 `optionalModernAlias` 解析这两个函数；解析不到就不注入，运行时不显示角标。
 - 选择模型面板：2×2 Harness 网格（超过 4 个可展开）、模型搜索、按 Claude / Codex 切换额度视图、访问权限切换、思考深度直达。
-- 思考深度面板：24px 轨道配 28px 凸出纯白浮球（悬停或按下平滑放大至 32px）与 28px 独立圆形 `∞` 按钮，由自停阻尼弹簧引擎驱动点击磁吸、滚轮微调与 1:1 连续拖拽（最低档轨道纯灰无蓝底，普通档位亮蓝底并自带 4px 圆点与 16px 独立 `:hover` 2× 放大热区；切入 Fast/Ultrafast 速度档时已填圆点向左滑散并叠加 12 粒右向左流动光点）；进入最高档或持久/Ultracode 模式时，2D Canvas 粒子层接管并将原刻度圆点脱锚化星融入 29 颗 3D 椭圆轨道星群（退出时精准飞回原刻度位）；冲入最高档时弹簧白球抵达落点即从纯白球背后引爆 16 粒双环柔光紫星点（600ms），随后 `@property` `160% → 0%` 柔边遮罩从右向左扫出原创 WebGL 极光流光场（无 WebGL 时自动回退 CSS）与「使用额度消耗更快」提示，底栏深度文字真双层模糊交叉切换并转紫；激活 `∞` 或向右拖过最高档（带橡皮筋阻尼与 `∞` 紫墨描边渐绘锁定）时，轨道定宽不动、统一极光场经 `uLum = -0.16 * tint` 无缝沉入深空紫并止于 `∞` 圆心，17 点实时双圆液滴 Metaball SVG 融合两球并伴随 `+24.5%` 弹性冲击回弹与 72px 右向左扫光波（逐颗点亮轨道星 +35%）；从持久态向左拖动带 15px 磁吸拉丝脱锁，轻点 `∞` 弹回切换前档位；左上角速度闪电点击弹跳、右侧重置按钮点击旋转 360° 归位。
+- **思考深度**使用 24px 轨道、28px 白球和 4px 刻度。拖动时白球跟随指针，松手、点击、方向键和滚轮调档时使用同一组弹簧（刚度 300，阻尼 27）。位置按档位插值，首尾中心距轨道边缘 13px。速度档开启时，已填刻度向左退场，14 粒流光从右向左经过。
+- **最高档**显示用量提示。白球抵达时触发 16 粒爆散，蓝紫色渐变用 120px 柔边在 2 秒内从右向左展开。WebGL 只控制渐变亮度，缺少 WebGL 时仍有 CSS 渐变。轨道星群由 Canvas 绘制，接管时隐藏静态刻度。
+- **持续模式**仅在宿主提供独立开关时出现。点 `∞` 可直接切换或返回原档。拖过最高档后，白球的额外位移按 `26n(1 − 0.44n)` 计算，`n` 是超出距离与 80px 之比，上限为 1。到 80px 开始描绘 `∞`，退到 73px 及以内取消计时。蓄满 1 秒时白球与按钮融合，松手才提交。提前松手回到最高档，取消指针、切走窗口或按 Esc 不会提交。已锁定时向左拉 15px 脱锁。
 - **速度档位**：模型与推理弹窗显示当前模型支持的 Standard / Fast / Ultrafast；Fast 实心单闪电，Ultrafast 紫色双闪电；只支持两档的模型继续显示两档。解析逻辑：`t3ClassifySpeedTier()` / `t3ResolveSpeedOptions()`。
-- **Ultracode 开关**：0.1.14 的 `findSpeedTrait` 把 `ultracode` 从 `columnToggles` 拆到独立的 `ultracodeToggle`；推理面板会额外渲染 Ultracode 开关，点击直接调用宿主的 `changeBoolean`，不再静默吞掉该能力。Ultracode 不是速度档位：它是分隔线下的独立开关行，不用闪电图标。不支持速度档位的模型不绘制左上角闪电。
+- **Ultracode 开关**由 `findSpeedTrait` 单独提供。存在思考深度档位时用滑块右侧的 `∞` 控制，缺少档位时显示独立开关行。两种入口均调用宿主的 `changeBoolean`。速度档位单独控制，不支持速度档位的模型隐藏左上角闪电。
 
 ### 2.4 额度双环
 
@@ -121,6 +123,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 ## 5. 升级锚点
 
 - 目标 chunk：`THREAD_ROUTE` 语义指纹（`ChatView-*.js`：`data-chat-composer-form` + 模型选择结构）。
+- 滑块由 `T3EffortSlider` 生成 DOM，`t3MountEffortSlider` 接管指针、键盘和帧循环。宿主参数变更由 `update` 同步，卸载时 `destroy` 解除监听并释放图形资源。升级时按 [主题偏差登记 D-12](theme.md#43-当前偏差登记必须显式记录) 复核手势和动画参数。
 - 关键锚点：`thread-details-usage-heading`、`thread-details-context-heading`、`onModelPickerOpenChange`、`providerInstanceEntries`、`data-chat-composer-form`、`usage:{providerInstanceId:...}`。
 - 跨 chunk 依赖：`utils`、`entities`、`queries`、`runtime`、`useSettings`、`useNowMinute`、`UsageLimits`、`timestampFormat`、`popover`、`rightPanelStore`、`pullRequests` 等。
 - 失效时优先修语义谓词与 `targetSpec.includes`，不要改回硬编码导出别名。
@@ -156,9 +159,9 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 | B06 | `+` → 技能、插件、历史对话 | 搜索、附加、移除；确认所选对象类型和标题正确 | 历史隔离环境见入口；完整附加待验 |
 | B07 | 输入框左下权限按钮 | 打开与关闭弹窗；选择权限后，按钮和实际会话权限联动 | 打开/关闭 E2E；0.1.16 实机（浅色）看过 4 档权限弹层；不同 Provider 的权限生效待验 |
 | B08 | 模型菜单 | Harness 网格、超过四项展开、按名称搜索、选中模型回填底栏 | 自动；网格溢出和多个真实 Provider 待验 |
-| B09 | 思考深度控制 | 点击、拖动、方向键和恢复默认；只切换支持的档位 | 自动；0.1.16 实机（浅色）看过分段滑块；方向键、重置与速度联动待验 |
+| B09 | 思考深度控制 | 点击、拖动、方向键和恢复默认；只切换支持的档位 | 0.1.17 隔离 E2E 验证拖到最高档、Home 和右方向键。重置按钮待桌面验证 |
 | B10 | 速度档位 | 模型按能力显示两档或三档；Fast / Ultrafast 图标与底栏联动 | 三档布局 E2E；两档与档位状态自动 |
-| B11 | 最高深度与 Ultracode | 最高档视觉提示、独立加速开关；点击调用宿主能力 | 自动；真实支持模型待验 |
+| B11 | 最高深度与 Ultracode | 最高档提示、点按切换、拖动蓄力与回撤 | 共享控制器在 Chromium 示例页验证，含连续二次拖动和减少动态效果。真实支持模型待验 |
 | B12 | 窄窗模型名 | 空间不足时先收起底栏速度，保留统计详情；长模型名用省略号 | 历史隔离窗口复核；更窄宽度待验 |
 | B13 | 额度双环 | 内 5h、外 7d；随当前模型换池，试共享池、账号配额和倒计时 | 自动；0.1.16 实机（浅色）两个供应商的 5h/7d 与倒计时显示正常 |
 | B14 | 额度详情 | 当前模型标记、低额度颜色、查看完整用量、详情面板对应额度环 | 自动；0.1.16 实机（浅色）打开过完整用量面板；低额度颜色待验 |

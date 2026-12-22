@@ -197,6 +197,7 @@ async function run() {
     } catch (error) {
       const state = await evaluate(`({
         model: document.querySelector('.t3e-model-trigger')?.textContent.trim(),
+        usage: document.querySelector('[data-workspace-area="details"]')?.innerText.slice(0, 240),
         popup: document.querySelector('[data-slot="popover-popup"]')?.innerText.slice(0, 240),
         alerts: Array.from(document.querySelectorAll('[role="alert"]'), el => el.innerText.slice(0, 240)),
         timeline: Array.from(document.querySelectorAll('[data-timeline-row-kind]'), el =>
@@ -361,8 +362,12 @@ async function checkWorkspace(evaluate, page, project) {
   // it must mount the usage card (session and 7d windows with percentages) instead of crashing.
   await until("thread details usage card", () => evaluate(`(() => {
     const details = document.querySelector('[data-workspace-area="details"]');
-    return !!document.getElementById('thread-details-usage-heading') && !!details
-      && /\\b7d\\b/.test(details.textContent) && /\\d+%/.test(details.textContent);
+    // Adjacent label and percentage spans concatenate to "7d36%" in textContent.
+    const windows = Array.from(details?.querySelectorAll(".t3e-detail-quota-item .t3e-detail-quota-pct") || [],
+      el => [el.previousElementSibling?.textContent, el.textContent]);
+    return !!details?.querySelector(".t3e-quota-ring svg")
+      && windows.some(([label, left]) => label === "Session" && left === "62%")
+      && windows.some(([label, left]) => label === "7d" && left === "36%");
   })()`));
   // The machine-load card reads host resource atoms whose shape changed in 0.1.17 (cpu/io pressure split).
   await until("thread details machine load card", () => exists("#thread-details-machine-load-heading"));
@@ -533,11 +538,19 @@ async function checkWorkspace(evaluate, page, project) {
     await click('.t3e-model-row');
   }
   await until("three speed tiers", () => evaluate("document.querySelectorAll('.t3e-speed-opt').length === 3"));
+  const slider = ".t3e-slider-track";
+  await drag(".t3e-slider-thumb", (await rect(slider)).width, 0);
+  await until("effort scrub to max", () => exists(slider + '[data-max="true"]'));
+  await evaluate("document.querySelector('.t3e-slider-track').focus()");
+  await key("Home", "Home", 36);
+  await until("effort keyboard home", () => exists(slider + '[aria-valuenow="0"]'));
+  await key("ArrowRight", "ArrowRight", 39);
+  await until("effort restored to medium", () => exists(slider + '[aria-valuenow="1"]'));
   const speeds = await evaluate(`Array.from(document.querySelectorAll('.t3e-speed-opt')).map(el => ({
     height: el.getBoundingClientRect().height,
     textFits: el.lastElementChild.scrollWidth <= el.lastElementChild.clientWidth + 1,
   }))`);
-  assert(speeds.every(({ height, textFits }) => Math.abs(height - 25) <= 1 && textFits), "Speed options should fit in the compact radio group: " + JSON.stringify(speeds));
+  assert(speeds.every(({ height, textFits }) => Math.abs(height - 28) <= 1 && textFits), "Speed options should fit in the compact radio group: " + JSON.stringify(speeds));
   await click('.t3e-speed-opt[data-speed-tier="fast"]');
   await until("Fast tier selected in popup and composer", async () =>
     await exists('.t3e-speed-opt[data-speed-tier="fast"][aria-checked="true"]') &&

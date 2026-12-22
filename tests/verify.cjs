@@ -1670,7 +1670,7 @@ function verifyUsageRingsUX(asar) {
   assert.match(runtimeSource, /\.t3e-slider-fill \{[\s\S]*?z-index: 1;/);
   assert.match(runtimeSource, /\.t3e-effort-tick \{[\s\S]*?z-index: 2;/);
   assert.match(runtimeSource, /\.t3e-effort-tick\[data-filled="true"\]/);
-  assert.match(runtimeSource, /\.t3e-slider-thumb \{[\s\S]*?z-index: 3;/);
+  assert.match(runtimeSource, /\.t3e-slider-thumb \{[^}]*z-index: 4;/);
 
   // The generated bridge must hand every host binding to the runtime. A missing or stale alias
   // silently turns into `undefined` (or a wrong host export) only inside the user's app.
@@ -1865,7 +1865,10 @@ function verifyUsageRingsUX(asar) {
   let timeLeftMock = null;
 
   // Globals the runtime module reads directly (the shipped asset runs in the page).
+  let sliderNow = 0;
   const sandbox = {
+    performance: { now: () => sliderNow }, AbortController,
+    ResizeObserver: class { observe() {} disconnect() {} },
     document: { getElementById: () => null, head: { appendChild() {} }, querySelector: () => ({}), createElement: () => ({ style: {}, set textContent(v) {} }) },
     window: { requestAnimationFrame: () => {} },
     navigator: {},
@@ -2122,7 +2125,7 @@ function verifyUsageRingsUX(asar) {
   memoSlots.length = 0;
   memoCursor = 0;
 
-  // 1) T3EffortSlider ticks remain visible inside & outside fill bar, and entering max tier fires a 12-spark burst
+  // 1) T3EffortSlider markup and the mounted pointer controller.
   states.length = 0;
   stateCursor = 0;
   const effortSteps = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }, { id: "max", label: "Max" }];
@@ -2139,19 +2142,17 @@ function verifyUsageRingsUX(asar) {
   assert.equal(ticks[3].props["data-max-tick"], "true");
   assert.equal(findNodes(sliderTree, (n) => n.props?.className === "t3e-max-burst").length, 0, "no burst below max tier");
   stateCursor = 0;
-  sandbox.T3EffortSlider({ steps: effortSteps, activeIndex: 3, disabled: false, onSelectIndex: () => {} });
-  stateCursor = 0;
   const maxSliderTree = sandbox.T3EffortSlider({ steps: effortSteps, activeIndex: 3, disabled: false, onSelectIndex: () => {} });
   const bursts = findNodes(maxSliderTree, (n) => n.props?.className === "t3e-max-burst");
-  assert.equal(bursts.length, 1, "entering max tier triggers purple radial sparkle burst");
+  assert.equal(bursts.length, 1, "max tier provides the burst layer for the arrival frame");
   assert.equal(bursts[0].props.children.length, 16);
   assert.equal(findNodes(maxSliderTree, (n) => n.props?.className === "t3e-slider-fill-ultra").length, 1);
   assert.equal(findNodes(maxSliderTree, (n) => n.props?.className === "t3e-star").length, 18,
     "starfield renders 18 independently wandering micro-stars without wallpaper tiling");
   stateCursor = 0;
   const fastSliderTree = sandbox.T3EffortSlider({ steps: effortSteps, activeIndex: 2, disabled: false, speedTier: "fast", onSelectIndex: () => {} });
-  assert.equal(findNodes(fastSliderTree, (n) => n.props?.className === "t3e-fast-mote").length, 12,
-    "fast speed tier renders 12 streaming light motes");
+  assert.equal(findNodes(fastSliderTree, (n) => n.props?.className === "t3e-fast-mote").length, 14,
+    "fast speed tier renders 14 streaming light motes");
   stateCursor = 0;
   const zeroSliderTree = sandbox.T3EffortSlider({ steps: effortSteps, activeIndex: 0, disabled: false, onSelectIndex: () => {} });
   assert.equal(findNodes(zeroSliderTree, (n) => n.props?.className === "t3e-slider-fill")[0].props["data-empty"], "true",
@@ -2166,98 +2167,62 @@ function verifyUsageRingsUX(asar) {
     cosmicToggle: { label: "Persistent", onChange: (v) => { cosmicToggled = v; } },
     onSelectIndex: () => {},
   });
-  assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-slider-thumb")[0].props.style.left, "calc(100% + 22px)",
+  assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-slider-thumb")[0].props.style.left, "var(--t3e-x, calc(100% + 22px))",
     "cosmic mode glides the 28px white thumb directly onto the ∞ center without wrapping past its right edge");
-  assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-slider-fill")[0].props.style.width, "calc(100% + 22px)",
+  assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-slider-fill")[0].props.style.width, "var(--t3e-x, calc(100% + 22px))",
     "cosmic fill stops cleanly at the ∞ center so the protruding white thumb caps the right end");
   assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-aurora-canvas").length, 1,
     "aurora WebGL canvas mounts inside the unified highlight layer");
   assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-orbit-canvas").length, 1,
     "2D orbital starfield canvas mounts on the slider row");
   const lensesSvg = findNodes(cosmicTree, (n) => n.props?.className === "t3e-lenses-svg")[0];
-  assert(lensesSvg && lensesSvg.props.width === 64 && lensesSvg.props.height === 40,
-    "real-time liquid metaball SVG declares explicit <=64px intrinsic dimensions");
+  assert.equal(lensesSvg.props.viewBox, "-14 -14 28 28", "the lens origin is the infinity button center");
   const cosmicBtn = findNodes(cosmicTree, (n) => /\bt3e-cosmic-btn\b/.test(n.props?.className || ""))[0];
   assert(cosmicBtn && cosmicBtn.props["data-checked"] === "true", "standalone ∞ button merges as checked in cosmic mode");
-  cosmicBtn.props.onClick();
-  assert.equal(cosmicToggled, false);
-
-  // Continuous multi-step Ultra -> Persistent mouse drag must stay locked when pointer keeps moving right,
-  // and dragging left past the hysteresis threshold must cleanly unlock back onto the track.
   {
-    const dragEvents = [];
-    let liveStep = 3;
-    let liveCosmic = false;
-    const mockTrack = {
-      dataset: {},
-      getBoundingClientRect: () => ({ left: 100, width: 212 }),
-      setPointerCapture() {},
-    };
-    const mockRow = { dataset: {}, getBoundingClientRect: () => ({ left: 100, width: 248 }) };
-    const mockThumb = { style: {} };
-    const mockFill = { style: {}, dataset: {} };
-    const renderDraggable = () => {
-      stateCursor = 0;
-      const tree = sandbox.T3EffortSlider({
-        steps: effortSteps,
-        activeIndex: liveStep,
-        disabled: false,
-        cosmic: liveCosmic,
-        cosmicToggle: {
-          label: "Persistent",
-          onChange: (v) => {
-            liveCosmic = v;
-            dragEvents.push(v);
-          },
-        },
-        onSelectIndex: (idx) => {
-          liveStep = idx;
-        },
-      });
-      tree.props.ref.current = mockRow;
-      const trackNode = findNodes(tree, (n) => n.props?.className === "t3e-slider-track")[0];
-      trackNode.props.ref.current = mockTrack;
-      const thumbNode = findNodes(tree, (n) => n.props?.className === "t3e-slider-thumb")[0];
-      thumbNode.props.ref.current = mockThumb;
-      const fillNode = findNodes(tree, (n) => n.props?.className === "t3e-slider-fill")[0];
-      fillNode.props.ref.current = mockFill;
-      return trackNode;
-    };
-    states.length = 0;
-    let trackNode = renderDraggable();
-    // Grab thumb at Ultra (ultraX = 200 -> clientX = 300) and move in 10 incremental steps past ∞ (to clientX = 360).
-    trackNode.props.onPointerDown({
-      button: 0,
-      clientX: 300,
-      pointerId: 1,
-      target: mockThumb,
-      currentTarget: mockTrack,
-      preventDefault() {},
+    let frame;
+    const node = () => ({
+      dataset: {}, style: { setProperty(k, v) { this[k] = v; }, getPropertyValue(k) { return this[k]; } }, getContext: () => null,
+      addEventListener(type, fn) { this[type] = fn; }, setPointerCapture() {},
     });
-    for (let x = 306; x <= 360; x += 6) {
-      trackNode.props.onPointerMove({ clientX: x, buttons: 1, pointerType: "mouse" });
-    }
-    assert.equal(liveCosmic, true, "continuous multi-step mouse drag past Ultra must lock Persistent and NOT self-unlock on subsequent pointermove");
-    assert.deepEqual(dragEvents, [true], "locking Persistent during continuous right drag must only emit a single true transition");
-    trackNode.props.onPointerUp();
-    assert.equal(liveCosmic, true, "releasing after continuous pull-to-lock must keep Persistent active");
-    // Dragging past ∞ then sweeping back left past hysteresis must cleanly unlock back onto the track.
-    trackNode.props.onPointerDown({
-      button: 0,
-      clientX: 300,
-      pointerId: 2,
-      target: mockThumb,
-      currentTarget: mockTrack,
-      preventDefault() {},
-    });
-    for (let x = 306; x <= 342; x += 6) {
-      trackNode.props.onPointerMove({ clientX: x, buttons: 1, pointerType: "mouse" });
-    }
-    for (let x = 336; x >= 200; x -= 12) {
-      trackNode.props.onPointerMove({ clientX: x, buttons: 1, pointerType: "mouse" });
-    }
-    trackNode.props.onPointerUp();
-    assert.equal(liveCosmic, false, "pulling back left past hysteresis threshold must cleanly unlock Persistent");
+    const track = { ...node(), offsetWidth: 212, getBoundingClientRect: () => ({ left: 100, width: 212 }) };
+    const button = node(), thumb = node();
+    const nodes = { ".t3e-slider-track": track, ".t3e-cosmic-btn": button, ".t3e-slider-thumb": thumb,
+      ".t3e-lenses-svg path": null, ".t3e-infinity-ink": null };
+    cosmicTree.props.ref.current = { ...node(), offsetWidth: 248, querySelector: (s) => s in nodes ? nodes[s] : node() };
+    Object.assign(sandbox.window, { matchMedia: () => ({ matches: false }), addEventListener() {},
+      requestAnimationFrame(fn) { frame = fn; return 1; }, cancelAnimationFrame() {} });
+    sandbox.document.addEventListener = () => {};
+    const [mount, update] = pendingEffects.splice(-2);
+    const unmount = mount.fn();
+    update.fn();
+    const tick = (ms) => frame(sliderNow += ms);
+    const event = (x) => ({ clientX: x, button: 0, pointerId: 1, target: thumb, currentTarget: track, preventDefault() {} });
+    button.click({ detail: 0 });
+    assert.equal(cosmicToggled, false);
+    track.pointerdown({ ...event(299), target: track });
+    track.pointerup(event(299));
+    tick(1000);
+    assert.equal(track.dataset.burst, "true");
+    track.pointerdown(event(299));
+    track.pointermove(event(379));
+    tick(500);
+    assert.equal(track.style["--t3e-x"], "213.560px");
+    track.pointermove(event(372)); // 73px cancels even after the charge started.
+    tick(600);
+    track.pointerup(event(372));
+    assert.equal(cosmicToggled, false);
+    tick(1000);
+    track.pointerdown(event(299));
+    track.pointermove(event(379));
+    tick(950);
+    track.pointermove(event(374)); // 75px retains the original start time.
+    tick(50);
+    assert.equal(cosmicToggled, false, "visual lock waits for pointerup to commit");
+    track.pointerup(event(374));
+    track.lostpointercapture(event(374));
+    assert.equal(cosmicToggled, true);
+    unmount();
   }
   states.length = 0;
   stateCursor = 0;
