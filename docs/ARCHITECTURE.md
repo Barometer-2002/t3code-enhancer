@@ -105,7 +105,7 @@ flowchart TD
 | 19 | `workspace-floating-preview-surface` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerBrowserSurface-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `floating-panels-ui.mjs` |
 | 20 | `workspace-floating-preview-store` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerUpdateAction-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | — |
 | 21 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V4` | — |
-| 22 | `usage-by-account` | `composer` | — | `apps/server/dist/client/assets/usagePagePreferences-*.js` | `T3_USAGE_BY_ACCOUNT_V3` | `usage-by-account-ui.mjs` |
+| 22 | `usage-by-account` | `composer` | — | `apps/server/dist/client/assets/usagePagePreferences-*.js` | `T3_USAGE_BY_ACCOUNT_V2` | `usage-by-account-ui.mjs` |
 | 23 | `macos-user-data` | macOS 独立模式 | — | `apps/desktop/dist-electron/main.cjs` | `"t3code-enhancer-profile/electron"` | — |
 
 ### 同文件多补丁叠加顺序（极其关键）

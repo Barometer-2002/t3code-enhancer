@@ -2050,7 +2050,7 @@ function verifyUsageRingsUX(asar) {
     });
     assert.equal(findNodes(ctxDetailsTree, (n) => /\bt3e-tile\b/.test(n.props?.className || "")).length, 0,
       "context details must use compact row without tile background");
-    assert.equal(findNodes(ctxDetailsTree, (n) => /\bt3e-detail-quota-pct\b/.test(n.props?.className || ""))[0]?.props.children, "35%");
+    assert.equal(findNodes(ctxDetailsTree, (n) => /\bt3e-detail-ctx-pct\b/.test(n.props?.className || ""))[0]?.props.children, "35%");
     assert(JSON.stringify(ctxDetailsTree).includes("351k / 1m") || JSON.stringify(ctxDetailsTree).includes("351"),
       "context details shows compact used/max tokens");
 
@@ -2167,12 +2167,10 @@ function verifyUsageRingsUX(asar) {
   const paired = usageRings.t3PairUsageWindows(providers[1].usageLimits.windows);
   const popoverProps = { paired, now: Date.parse("2026-11-25T00:00:00Z"), tFn: (v) => v, fmtFn: (v) => String(v), activeQuota: paired.find(({ key }) => key === "cg-5h:cg-7d"), providerName: "Antigravity2", onClose: () => {} };
   const popCard = sandbox.T3QuotaPopoverCard(popoverProps);
-  assert.match(popCard.props.className, /\bt3e-quota-card\b/);
   const quotaRings = findNodes(popCard, (node) => node.props?.className === "t3e-quota-ring").map((node) => node.props.children.props);
-  assert.deepEqual(quotaRings.map(({ outerPct, innerPct }) => [outerPct, innerPct]), [[88, 95], [45, 40]],
-    "each pool renders concentric rings: outer 7d, inner 5h");
+  assert.deepEqual(quotaRings.map(({ size, outerPct, innerPct }) => [size, outerPct, innerPct]), [[36, 88, 95], [36, 45, 40]],
+    "each pool renders compact 36px concentric rings: outer 7d, inner 5h");
   assert.equal(findNodes(popCard, (node) => node.props?.className === "t3e-active-badge shrink-0").length, 1);
-  assert.equal(findNodes(popCard, (node) => node.props?.className === "t3e-quota-legends").length, 2);
   assert.equal(findNodes(popCard, (node) => node.props?.className === "t3e-quota-legend").length, 4);
   assert.deepEqual(
     findNodes(popCard, (node) => node.props?.className === "t3e-quota-pct").map((node) => node.props.children),
@@ -5391,7 +5389,7 @@ console.log("   OK");
 
 console.log("3.9. Unit testing per-account Usage Limits...");
 function verifyUsageByAccount() {
-  const { createUsageByAccountRuntime, groupUsageAccounts, recommendUsageAccount } =
+  const { createUsageByAccountRuntime, groupUsageAccounts, recommendUsageAccount, summarizeUsageGroup } =
     require("../lib/runtime-loader.cjs").loadRuntimeExports("usage-by-account-ui");
   const now = Date.parse("2026-12-23T00:00:00Z");
   const window = (kind, usedPercent, hours, id = kind, label = id) => ({
@@ -5457,6 +5455,13 @@ function verifyUsageByAccount() {
   assert.equal(recommendUsageAccount(antigravity.accounts, now), null);
   const tied = { ...second, week: { ...later, resetsAt: dateTime } };
   assert.equal(recommendUsageAccount([preferred, tied], now), tied);
+  assert.deepEqual(summarizeUsageGroup(codex.accounts, now), { representative: preferred, recommended: preferred });
+  assert.deepEqual(summarizeUsageGroup(claude.accounts, now), { representative: claude.accounts[0], recommended: null });
+  assert.deepEqual(summarizeUsageGroup(antigravity.accounts, now), { representative: null, recommended: null });
+  for (const unavailable of [antigravity.accounts[1], { ...preferred, fiveHours: window("session", 100, 4) }]) {
+    assert.deepEqual(summarizeUsageGroup([unavailable], now), { representative: null, recommended: null });
+  }
+
   const originalLimits = () => {};
   const props = { presentations, now };
   const Limits = createUsageByAccountRuntime({
@@ -5467,36 +5472,23 @@ function verifyUsageByAccount() {
     },
   });
   const tree = Limits(props);
-  const [, , codexCard, antigravityCard, claudeCard] = tree.props.children;
-  assert.equal(codexCard.props.className, "t3e-limits-card");
-  assert.equal(codexCard.props.style["--t3e-limits-color"], "#10a37f");
-  assert.equal(antigravityCard.props.style["--t3e-limits-color"], "#8c7bd1");
+  const [, hero, codexCard, antigravityCard, claudeCard] = tree.props.children;
+  const [codexTile, antigravityTile, claudeTile] = hero.props.children;
+  assert.equal(codexTile.props.style["--t3e-limits-color"], "#10a37f");
+  assert.equal(antigravityTile.props.style["--t3e-limits-color"], "#8c7bd1");
   assert.equal(claudeCard.props.style["--t3e-limits-color"], "#d97757");
-  const rows = (card) => card.props.children.slice(1);
-  assert.deepEqual([codexCard, antigravityCard, claudeCard].map((card) => rows(card).length), [3, 2, 1]);
-  assert.match(rows(codexCard)[0].props.className, /t3e-limits-picked/);
-  assert.equal(rows(antigravityCard)[0].props.className, "t3e-limits-row");
-  assert.equal(rows(claudeCard)[0].props.className, "t3e-limits-row", "Single-account groups are not marked");
-  const sessionCell = (row) => row.props.children[2];
-  const weekCell = (row) => row.props.children[3];
-  const ringOf = (cell) => cell.props.children[0];
-  assert.equal(ringOf(sessionCell(rows(codexCard)[0])).props["aria-label"], "会话 剩余 68%");
-  assert.equal(ringOf(weekCell(rows(codexCard)[0])).props["aria-label"], "7d 剩余 63%");
-  assert.equal(ringOf(sessionCell(rows(codexCard)[0])).props.children[0].props.r, 18);
-  assert.equal(ringOf(sessionCell(rows(codexCard)[0])).props.children[0].props.strokeWidth, 5);
-  assert.equal(ringOf(sessionCell(rows(codexCard)[0])).props.children[0].props.stroke, "var(--t3e-limits-color)");
-  assert.equal(sessionCell(rows(antigravityCard)[1]), false, "Failed reads have no ring cells");
-  assert.match(rows(antigravityCard)[1].props.children[1].props.className, /t3e-limits-notice/);
-  assert.match(sessionCell(rows(claudeCard)[0]).props.className, /t3e-limits-low/);
-  assert.equal(ringOf(sessionCell(rows(claudeCard)[0])).props.children[0].props.stroke, "var(--destructive)", "9% turns the ring destructive red");
-  assert.match(weekCell(rows(claudeCard)[0]).props.className, /t3e-limits-missing/);
+  assert.equal(codexTile.props.children[0].props["aria-label"], "5 小时剩余 68%");
+  assert.equal(antigravityTile.props.children[0], false, "Unavailable groups have no ring");
+  assert.match(claudeTile.props.className, /t3e-limits-low/);
+  assert.match(codexCard.props.children[1].props.className, /t3e-limits-picked/);
+  assert.equal(antigravityCard.props.children[1].props.className, "t3e-limits-row");
+  assert.equal(claudeCard.props.children[1].props.className, "t3e-limits-row");
+  const lowWindow = claudeCard.props.children[1].props.children[2];
+  assert.equal(lowWindow.props.className, "t3e-limits-low");
   const claudeProvider = presentations.get("local").serverConfig.providers.at(-1);
-  for (const [used, expectedLow, stroke] of [[86, true, "var(--destructive)"], [85, false, "var(--t3e-limits-color)"]]) {
-    claudeProvider.usageLimits.windows[0] = window("session", used, 2.5);
-    const cell = sessionCell(rows(Limits(props).props.children[4])[0]);
-    assert.equal(/\bt3e-limits-low\b/.test(cell.props.className), expectedLow, `${100 - used}% left`);
-    assert.equal(ringOf(cell).props.children[0].props.stroke, stroke, `${100 - used}% stroke`);
-  }
+  claudeProvider.usageLimits.windows[0] = window("session", 85, 2.5);
+  const exactThreshold = Limits(props).props.children[1].props.children[2];
+  assert.equal(exactThreshold.props.className, "t3e-limits-tile", "Exactly 15% stays in the driver accent");
   const disclosure = tree.props.children.at(-1);
   assert.equal(disclosure.type, "details");
   assert.equal(disclosure.props.open, undefined);
@@ -5505,10 +5497,11 @@ function verifyUsageByAccount() {
   assert.equal(native.type, originalLimits);
   assert.equal(native.props, props, "Preserve the original component and its filtered props");
   const visible = JSON.stringify(tree, (key, value) => key === "presentations" ? undefined : value);
-  for (const label of ["68%", "29%", "9%", "建议用", "会话 · 2时30分后", "7d · 5时后", "Claude and GPT · 会话", "连接超时", "Sonnet"]) {
+  for (const label of ["68%", "29%", "9%", "建议用", "快用完了", "2 小时 30 分后恢复",
+    "本周剩 63%", "暂无可用账号", "Claude and GPT · 5 小时", "后重置", "连接超时", "Sonnet"]) {
     assert(visible.includes(label), `Missing account overview label: ${label}`);
   }
-  assert.doesNotMatch(visible, /"children":"disabled"|现在建议用|现在用|快用完了|暂无可用账号|平均/);
+  assert.doesNotMatch(visible, /"children":"disabled"|现在建议用：|够用|正常|省着点/);
   assert(resolveInstallPlan(ALL_PATCHES, { packs: ["composer"] }).selectedPatches.includes(usageByAccount));
   assert.deepEqual(resolveInstallPlan(ALL_PATCHES, { packs: ["composer"], flags: new Set(["--no-usage-by-account"]) })
     .selectedPatches.map(({ id }) => id), ["usage-rings"]);
