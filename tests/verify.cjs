@@ -283,14 +283,43 @@ const dailyQuarterly = usageRings.t3PairUsageWindows([
 ]);
 assert.equal(dailyQuarterly.length, 2, "Non-5h/7d windows must not be forcibly synthesized as a dual 5h/7d pair");
 assert.equal(dailyQuarterly.every((item) => item.kind === "single"), true);
-assert.equal(usageRings.t3EstimateOutputTokens(""), 0);
-assert.equal(usageRings.t3EstimateOutputTokens("Hello, world!"), 3.25);
-assert.equal(usageRings.t3EstimateOutputTokens("你好，世界"), 3.75);
-assert.equal(usageRings.t3EstimateOutputTokens("你🙂好"), 3);
-assert(
-  usageRings.t3EstimateOutputTokens("a你🙂b") > usageRings.t3EstimateOutputTokens("a你🙂"),
-  "Output token estimate must remain monotonic as streamed text grows"
-);
+// Output speed regression: figures come from reported token counts over time not spent in tools.
+{
+  const at = (sec) => new Date(Date.parse("2026-12-01T00:00:00Z") + sec * 1000).toISOString();
+  const item = (type, from, to, extra) => ({ type, providerTurnId: "t", startedAt: at(from), completedAt: to === null ? null : at(to), ...extra });
+  const turn = (usage) => ({ id: "t", startedAt: at(0), completedAt: at(20), turnTokenUsage: { usageStatus: "complete", ...usage } });
+  // A 30ms answer item (Claude writes it in one go) must not become the denominator; tool arguments count as output.
+  const items = [item("reasoning", 1, 4), item("command_execution", 8, 14), item("assistant_message", 19, 19.03, { text: "x".repeat(400) })];
+  assert.equal(usageRings.t3TurnOutputRate(turn({ outputTokens: 1400 }), items), 100);
+  assert.equal(usageRings.t3TurnOutputRate(turn({ outputTokens: 1400, otherUsage: { outputTokens: 14 } }), items), 99);
+  // No trustworthy count, no figure: unavailable / partial usage, subagents, or no items for the turn.
+  for (const bad of [{ usageStatus: "unavailable" }, { usageStatus: "partial", outputTokens: 1400 }, { outputTokens: 1400, hasSubagents: true }]) {
+    assert.equal(usageRings.t3TurnOutputRate(turn(bad), items), null);
+  }
+  assert.equal(usageRings.t3TurnOutputRate(turn({ outputTokens: 1400 }), []), null);
+  // Parallel tools are subtracted once; a background command stops blocking when the model produces again.
+  assert.equal(usageRings.t3ModelActiveMs([item("command_execution", 2, 6), item("dynamic_tool", 2.1, 7)], Date.parse(at(0)), Date.parse(at(10))), 5000);
+  assert.equal(usageRings.t3ModelActiveMs([item("command_execution", 2, 9), item("reasoning", 4, 5)], Date.parse(at(0)), Date.parse(at(10))), 8000);
+  assert.equal(usageRings.t3ModelActiveMs([item("approval_request", 2, 8)], Date.parse(at(0)), Date.parse(at(10))), 4000);
+  assert.equal(usageRings.t3ModelActiveMs([item("dynamic_tool", 6, null)], Date.parse(at(0)), Date.parse(at(10))), 6000);
+
+  // Live: model calls are summed once each; tool time between them is excluded.
+  const tracker = usageRings.t3CreateSpeedTracker();
+  const live = (outputTokens, updated, turnItems) =>
+    usageRings.t3UpdateSpeedTracker(tracker, {
+      turnKey: "t",
+      turn: { startedAt: at(0), tokenUsage: { outputTokens, updatedAt: at(updated) } },
+      items: turnItems,
+    });
+  assert.equal(live(200, 4, []).value, 50);
+  assert.equal(live(200, 5, []).value, 50, "A repeated usage report must not be counted twice");
+  assert.equal(live(100, 16, [item("command_execution", 5, 14)]).value, 300 / 7);
+  // Joined mid-turn: the first report only marks where the next call starts.
+  usageRings.t3UpdateSpeedTracker(tracker, null);
+  const tools = [item("command_execution", 2, 5)];
+  assert.equal(live(500, 10, tools), null);
+  assert.equal(live(120, 13, tools).value, 40);
+}
 assert.equal(usageRings.t3ClassifySpeedTier({ id: "default", label: "Standard" }), "standard");
 assert.equal(usageRings.t3ClassifySpeedTier({ id: "fast", label: "Fast" }), "fast");
 assert.equal(usageRings.t3ClassifySpeedTier({ id: "priority", label: "Priority" }), "fast");
@@ -2026,6 +2055,7 @@ function verifyUsageRingsUX(asar) {
   assert.equal(cNode1.props.value, cNode2.props.value, "T3ComposerCtx value must stay referentially identical across keystrokes");
   memoSlots.length = 0;
   memoCursor = 0;
+  states.length = 0;
   const emptyArr = [];
   const providerProps = { providerInstanceId: "p1", providers: emptyArr, sources: emptyArr, contextWindow: null, activeModel: "m1", runs: emptyArr, messages: emptyArr, turnItems: emptyArr, children: "c" };
   stateCursor = 0;
@@ -2106,7 +2136,7 @@ function verifyUsageRingsUX(asar) {
   const popCardZh = sandbox.T3QuotaPopoverCard(popoverProps);
   assert.match(JSON.stringify(popCardZh), /Antigravity2 · 实时配额/);
   const turn = {
-    providerThreadId: "active", status: "completed",
+    id: "turn-card", providerThreadId: "active", status: "completed",
     startedAt: "2026-11-25T00:00:00Z", completedAt: "2026-11-25T00:00:10Z",
     turnTokenUsage: { usageStatus: "complete", outputTokens: 940 },
   };
@@ -2116,7 +2146,7 @@ function verifyUsageRingsUX(asar) {
   };
   const stats = {
     runs: [{}, {}, {}], messages: [{}], activeProviderThreadId: "active",
-    turnItems: [...Array(12).fill({ type: "file_change" }), { type: "assistant_message" }],
+    turnItems: [...Array(12).fill({ type: "file_change", providerTurnId: "turn-card" }), { type: "assistant_message", providerTurnId: "turn-card" }],
     providerTurns: [
       { ...turn, providerThreadId: "other", completedAt: "2026-11-25T00:00:11Z" },
       turn,
@@ -2131,7 +2161,7 @@ function verifyUsageRingsUX(asar) {
   const contextCard = renderContextCard(stats);
   const metricValue = (tree, key) => findNodes(tree, (node) => node.props?.["data-metric"] === key)[0].props.children[1].props.children;
   assert.equal(metricValue(contextCard, "activity")[0], "3 轮 · 12 步");
-  assert.equal(metricValue(contextCard, "speed")[0], "94");
+  assert.equal(metricValue(contextCard, "speed")[0], "≈94");
   assert.equal(metricValue(contextCard, "speed")[1].props.children, "tok/s");
   assert.equal(metricValue(contextCard, "tokens")[0], "42.8k");
   assert.equal(metricValue(contextCard, "cache")[0], "86.0%");
@@ -2296,26 +2326,32 @@ function verifyUsageRingsUX(asar) {
     updatedAt: "2026-11-25T00:00:00.200Z",
     text: "Thinking step one: check code",
   };
-  // 1) First chunk with startedAt === updatedAt in reasoning-only turn immediately emits live tok/s
-  const speedFrame1 = runProviderTree({
+  const frame = (usageInfo, turnItems) => ({
     runs: [{}],
     messages: [],
     activeProviderThreadId: "ag-thread",
-    providerTurns: [liveTurn],
-    turnItems: [r0],
+    providerTurns: [{ ...liveTurn, ...(usageInfo ? { tokenUsage: usageInfo } : {}) }],
+    turnItems,
   });
-  assert(speedFrame1 && speedFrame1.value > 0 && speedFrame1.idle === false, "First reasoning chunk must produce immediate live tok/s");
-  // Composer pill renders live tok/s even while Turn-1 contextWindow is still null, and popover handles usage === null
+  // 1) Streamed text without a reported token count shows no figure.
+  assert.equal(runProviderTree(frame(null, [r0])), null, "Text alone must not be turned into tok/s");
+  const firstCall = { outputTokens: 200, updatedAt: "2026-11-25T00:00:04.000Z" };
   const composerStatesStart = states.length;
+  states.length = 0;
+  memoSlots.length = 0;
+  effectSlots.length = 0;
+  const speedFrame1 = runProviderTree(frame(firstCall, [r0]));
+  assert.equal(speedFrame1.value, 50);
+  // Composer pill renders the live estimate even while Turn-1 contextWindow is still null
   activeContextWindow = null;
-  activeThreadStats = { runs: [{}], messages: [], activeProviderThreadId: "ag-thread", providerTurns: [liveTurn], turnItems: [r0] };
+  activeThreadStats = frame(firstCall, [r0]);
   activeLiveSpeed = speedFrame1;
   stateCursor = composerStatesStart;
   memoCursor = 0;
   const livePillNoCtx = sandbox.T3ComposerContextRing();
   assert(livePillNoCtx, "Composer pill must render live speed even when contextWindow is null");
   const livePillJson = JSON.stringify(livePillNoCtx);
-  assert(livePillJson.includes("tok/s") && !livePillJson.includes("≈") && !livePillJson.includes("字符/秒"));
+  assert(livePillJson.includes("≈50 tok/s") && !livePillJson.includes("字符/秒"));
   livePillNoCtx.props.onOpenChange(true);
   stateCursor = composerStatesStart;
   memoCursor = 0;
@@ -2326,62 +2362,34 @@ function verifyUsageRingsUX(asar) {
   assert.match(JSON.stringify(noCtxSpeedNode), /实时输出速度/);
   assert.equal(metricValue(renderedNoCtxCard, "speed")[1].props.children, "tok/s");
 
-  // 2) Streaming growth -> 3s tool call pause preserves statistical mean (never drops to 0 or drags rate down) -> resumed assistant_message accumulates cleanly
-  // Preserve provider hook slots only while stepping through frames
-  states.length = composerStatesStart;
-  memoSlots.length = 0;
-  const r1 = {
-    ...r0,
-    updatedAt: "2026-11-25T00:00:01.200Z",
-    text: "Thinking step one: check code".repeat(8),
-  };
-  const speedFrame2 = runProviderTree({
-    runs: [{}],
-    messages: [],
-    activeProviderThreadId: "ag-thread",
-    providerTurns: [liveTurn],
-    turnItems: [r1],
-  });
-  assert(speedFrame2.value > 20 && speedFrame2.active === true, `Expected active streaming speed > 20, got ${speedFrame2.value}`);
+  // 2) A tool wait keeps the figure; the next call adds only its own model time
   const toolWait = {
     id: "cmd-1",
     type: "command_execution",
     providerTurnId: liveTurn.id,
     status: "running",
-    startedAt: "2026-11-25T00:00:01.300Z",
-    updatedAt: "2026-11-25T00:00:04.500Z",
+    startedAt: "2026-11-25T00:00:04.000Z",
   };
-  const speedToolIdle = runProviderTree({
-    runs: [{}],
-    messages: [],
-    activeProviderThreadId: "ag-thread",
-    providerTurns: [liveTurn],
-    turnItems: [{ ...r1, streaming: false }, toolWait],
-  });
-  assert(
-    Math.abs(speedToolIdle.value - speedFrame2.value) < 0.01 && speedToolIdle.value > 20,
-    `Tool wait must preserve active output statistical mean without dropping to 0 or dragging down (got ${speedToolIdle.value} vs ${speedFrame2.value})`
-  );
+  const idleReasoning = { ...r0, streaming: false };
+  const speedToolIdle = runProviderTree(frame(firstCall, [idleReasoning, toolWait]));
+  assert.equal(speedToolIdle.value, 50);
   assert.equal(speedToolIdle.idle, true);
   const resumedReply = {
     id: "msg-item-1",
     type: "assistant_message",
     providerTurnId: liveTurn.id,
-    messageId: "msg-1",
     streaming: true,
-    textOmitted: true,
-    text: "",
-    startedAt: "2026-11-25T00:00:04.600Z",
-    updatedAt: "2026-11-25T00:00:04.600Z",
+    startedAt: "2026-11-25T00:00:15.000Z",
   };
-  const speedResumed = runProviderTree({
-    runs: [{}],
-    messages: [{ id: "msg-1", text: "你好世界，这是工具执行完毕后立刻继续流式输出的正文。", updatedAt: "2026-11-25T00:00:04.800Z" }],
-    activeProviderThreadId: "ag-thread",
-    providerTurns: [liveTurn],
-    turnItems: [{ ...r1, streaming: false }, { ...toolWait, status: "completed", completedAt: "2026-11-25T00:00:04.600Z" }, resumedReply],
-  });
-  assert(speedResumed.value >= 25 && speedResumed.idle === false, `Resumed output must stay at real model output speed without tool pause drag, got ${speedResumed.value}`);
+  const speedResumed = runProviderTree(
+    frame({ outputTokens: 100, updatedAt: "2026-11-25T00:00:16.000Z" }, [
+      idleReasoning,
+      { ...toolWait, status: "completed", completedAt: "2026-11-25T00:00:14.000Z" },
+      resumedReply,
+    ])
+  );
+  assert.equal(speedResumed.value, 50);
+  assert.equal(speedResumed.idle, false);
 
   // 3) Composer pill displays context percentage alongside tok/s (replacing raw used-token count like 252k/37k)
   activeContextWindow = usage;
@@ -2389,19 +2397,18 @@ function verifyUsageRingsUX(asar) {
   states.length = composerStatesStart;
   stateCursor = composerStatesStart;
   memoCursor = 0;
-  const combinedLivePill = sandbox.T3ComposerContextRing();
-  const combinedText = JSON.stringify(combinedLivePill);
+  const combinedText = JSON.stringify(sandbox.T3ComposerContextRing());
   assert(
     combinedText.includes("56%") && combinedText.includes("tok/s") && !combinedText.includes(String(usage.usedTokens)),
     `Composer pill must show context % + tok/s and replace raw token count (got ${combinedText})`
   );
 
-  // 4) Finished turn without complete turnTokenUsage falls back to streamed output tok/s when text items exist,
-  //    and composer pill continues showing context % + completed-turn tok/s outside
+  // 4) A finished turn without reported token counts shows no speed at all
   activeLiveSpeed = null;
-  const acpFinishedStats = {
+  memoSlots.length = 0;
+  const acpFinishedCard = renderContextCard({
     runs: [{}],
-    messages: [{ id: "msg-1", text: "你好世界，测试一段完整的回答内容输出速率。", updatedAt: "2026-11-25T00:00:06.000Z" }],
+    messages: [],
     activeProviderThreadId: "ag-thread",
     providerTurns: [{
       id: "turn-done-no-usage",
@@ -2411,22 +2418,14 @@ function verifyUsageRingsUX(asar) {
       completedAt: "2026-11-25T00:00:06.000Z",
       turnTokenUsage: { usageStatus: "unavailable" },
     }],
-    turnItems: [
-      { id: "msg-done", type: "assistant_message", providerTurnId: "turn-done-no-usage", messageId: "msg-1", textOmitted: true, text: "", startedAt: "2026-11-25T00:00:04.000Z", completedAt: "2026-11-25T00:00:06.000Z" },
-    ],
-  };
-  memoSlots.length = 0;
-  const acpFinishedCard = renderContextCard(acpFinishedStats);
-  assert.notEqual(metricValue(acpFinishedCard, "speed")[0], "—", "Finished turn with real streamed output must compute fallback tok/s");
-  assert.equal(metricValue(acpFinishedCard, "speed")[1].props.children, "tok/s");
+    turnItems: [{ type: "assistant_message", providerTurnId: "turn-done-no-usage", text: "你好世界，测试一段完整的回答内容输出速率。".repeat(20), startedAt: "2026-11-25T00:00:04.000Z", completedAt: "2026-11-25T00:00:06.000Z" }],
+  });
+  assert.equal(metricValue(acpFinishedCard, "speed")[0], "—");
   states.length = composerStatesStart;
   stateCursor = composerStatesStart;
   memoCursor = 0;
   const finishedOuterPill = JSON.stringify(sandbox.T3ComposerContextRing());
-  assert(
-    finishedOuterPill.includes("56%") && finishedOuterPill.includes("tok/s") && !finishedOuterPill.includes(String(usage.usedTokens)),
-    "Completed-turn composer pill must replace concrete token count with tok/s alongside context %"
-  );
+  assert(finishedOuterPill.includes("56%") && !finishedOuterPill.includes("tok/s"), "No reported tokens, no tok/s in the pill");
 
   // 5) Real T3 Code 0.1.12 Effect DateTime.Utc + quietThreadAtom regression:
   //    - Effect Schema DateTimeUtc decodes timestamps into `{ _tag: "Utc", epochMilliseconds, toString() => "DateTime.Utc(...)" }`
@@ -2505,6 +2504,7 @@ function verifyUsageRingsUX(asar) {
       providerThreadId: "pt-new",
       status: "running",
       startedAt: mkUtc("2026-11-26T10:05:00.691Z"),
+      tokenUsage: { outputTokens: 90, updatedAt: mkUtc("2026-11-26T10:05:01.691Z") },
     };
     const quietPropsA = {
       threadRef: refA,
@@ -2562,57 +2562,11 @@ function verifyUsageRingsUX(asar) {
       res1.speedVal && res1.speedVal.value > 0 && res1.speedVal.idle === false,
       `Live atom subscription with DateTime.Utc must emit tok/s (got ${JSON.stringify(res1.speedVal)})`
     );
-
-    // Proposed plan markdown streaming also drives statistical mean tok/s
-    const planItem = {
-      id: "plan-a1",
-      type: "proposed_plan",
-      providerTurnId: turnA.id,
-      streaming: true,
-      startedAt: mkUtc("2026-11-26T10:05:01.300Z"),
-      updatedAt: mkUtc("2026-11-26T10:05:02.200Z"),
-      markdown: "## Plan\n".repeat(30),
-    };
-    mockAtomRegistry.push(keyA, {
-      environmentId: refA.environmentId,
-      projection: {
-        thread: { activeProviderThreadId: "pt-new" },
-        providerTurns: [turnA],
-        turnItems: [{ ...rA0, streaming: false }, planItem],
-        messages: [],
-      },
-    });
-    const resPlan = renderLiveProvider(quietPropsA);
-    assert(resPlan.speedVal && resPlan.speedVal.value > 20 && resPlan.speedVal.idle === false, "proposed_plan markdown streaming must drive live tok/s");
-
-    // 20s tool wait must preserve the statistical mean (idle=true, value unchanged & never dragged down by tool duration)
-    const cmdA = {
-      id: "cmd-a1",
-      type: "command_execution",
-      providerTurnId: turnA.id,
-      status: "running",
-      startedAt: mkUtc("2026-11-26T10:05:02.300Z"),
-      updatedAt: mkUtc("2026-11-26T10:05:22.300Z"),
-    };
-    mockAtomRegistry.push(keyA, {
-      environmentId: refA.environmentId,
-      projection: {
-        thread: { activeProviderThreadId: "pt-new" },
-        providerTurns: [turnA],
-        turnItems: [{ ...rA0, streaming: false }, { ...planItem, streaming: false }, cmdA],
-        messages: [],
-      },
-    });
-    const resIdle = renderLiveProvider(quietPropsA);
-    assert(
-      Math.abs(resIdle.speedVal.value - resPlan.speedVal.value) < 0.01 && resIdle.speedVal.value > 20,
-      `20s tool wait must keep active-output mean intact, got ${resIdle.speedVal?.value} vs ${resPlan.speedVal?.value}`
-    );
-    assert.equal(resIdle.speedVal?.idle, true);
+    assert.equal(res1.speedVal.value, 90);
 
     // Exact reproduction of real Gemini 4 Neon Turn 2 with Effect DateTime.Utc:
     // 5s TTFT (10:05:00.691 -> 10:05:05.703), 1.719s visible output (10:05:05.703 -> 10:05:07.422),
-    // outputTokens=169, reasoningTokens=63 (no reasoning turnItem) -> visible rate = (169-63)/1.719 = 61.7 tok/s, run duration = 6.9 秒!
+    // outputTokens=169 (reasoning included, TTFT not separable) -> 169/6.731 = 25.1 tok/s, run duration = 6.9 秒
     const doneTurnNeon = {
       id: "turn-neon-2",
       providerThreadId: "pt-new",
@@ -2656,56 +2610,43 @@ function verifyUsageRingsUX(asar) {
     memoSlots.length = 0;
     memoCursor = 0;
     const donePopover = liveRuntime.T3ContextPopoverCard({ usage: activeContextWindow, loc: "zh-CN" });
-    const doneSpeedNum = Number(String(metricValue(donePopover, "speed")[0]).replace(/,/g, ""));
-    assert(
-      doneSpeedNum >= 55 && doneSpeedNum <= 68,
-      `Completed turn with DateTime.Utc must compute real model output rate (~61.7 tok/s excluding 5s TTFT), got ${metricValue(donePopover, "speed")[0]}`
-    );
+    assert.equal(metricValue(donePopover, "speed")[0], "≈25.1");
     assert.equal(metricValue(donePopover, "speed")[1].props.children, "tok/s");
     assert(JSON.stringify(donePopover).includes("6.9 秒"), "Completed run duration with DateTime.Utc must render 6.9 秒 instead of vanishing");
 
-    // Outer composer pill shows "3.5% · 61.7 tok/s" (replacing raw "36939"/"37k")
+    // Outer composer pill shows "3.5% · ≈25.1 tok/s" (replacing raw "36939"/"37k")
     const pillStatesStart = states.length;
     stateCursor = pillStatesStart;
     memoCursor = 0;
     const neonPillJson = JSON.stringify(liveRuntime.T3ComposerContextRing());
     assert(
-      neonPillJson.includes("3.5%") && neonPillJson.includes("61.7 tok/s") && !neonPillJson.includes("36939"),
-      `Outer composer pill must show 3.5% + 61.7 tok/s without concrete token count, got ${neonPillJson}`
+      neonPillJson.includes("3.5%") && neonPillJson.includes("≈25.1 tok/s") && !neonPillJson.includes("36939"),
+      `Outer composer pill must show 3.5% + ≈25.1 tok/s without concrete token count, got ${neonPillJson}`
     );
 
-    // Mid-turn thread switch into a long-running turn (2000 tokens over 40s = ~50 tok/s) must NOT spike
+    // Mid-turn thread switch: an unobserved earlier call must not be guessed; the next one is measured
     states.length = pillStatesStart;
-    const longTurnB = {
+    const toolB = {
+      id: "cmd-b1", type: "command_execution", providerTurnId: "turn-b-long",
+      startedAt: mkUtc("2026-11-26T10:00:05.000Z"), completedAt: mkUtc("2026-11-26T10:00:10.000Z"),
+    };
+    const longTurnB = (outputTokens, updated) => ({
       id: "turn-b-long",
       providerThreadId: "pt-b",
       status: "running",
       startedAt: mkUtc("2026-11-26T10:00:00.000Z"),
-    };
-    const longTextB = "word ".repeat(1600);
-    mockAtomRegistry.push(keyB, {
-      environmentId: refB.environmentId,
-      projection: {
-        thread: { activeProviderThreadId: "pt-b" },
-        providerTurns: [longTurnB],
-        turnItems: [{
-          id: "am-b1",
-          type: "assistant_message",
-          providerTurnId: longTurnB.id,
-          streaming: true,
-          startedAt: mkUtc("2026-11-26T10:00:00.000Z"),
-          updatedAt: mkUtc("2026-11-26T10:00:40.000Z"),
-          text: longTextB,
-        }],
-        messages: [],
-      },
+      tokenUsage: { outputTokens, updatedAt: mkUtc(updated) },
     });
-    const resB = renderLiveProvider({ ...quietPropsA, threadRef: refB, providerTurns: [longTurnB], turnItems: [] });
+    const pushB = (turnB) => mockAtomRegistry.push(keyB, {
+      environmentId: refB.environmentId,
+      projection: { thread: { activeProviderThreadId: "pt-b" }, providerTurns: [turnB], turnItems: [toolB], messages: [] },
+    });
+    pushB(longTurnB(2000, "2026-11-26T10:00:40.000Z"));
+    const propsB = { ...quietPropsA, threadRef: refB, providerTurns: [], turnItems: [] };
+    assert.equal(renderLiveProvider(propsB).speedVal, null);
     assert.equal(activeSubCount, 1, "Switching threadRef must unsubscribe previous threadAtom before subscribing new one");
-    assert(
-      resB.speedVal && resB.speedVal.value >= 45 && resB.speedVal.value <= 55,
-      `Switching into 40s running turn (~50 tok/s) must yield exact ~50 tok/s without spike, got ${resB.speedVal?.value}`
-    );
+    pushB(longTurnB(500, "2026-11-26T10:00:50.000Z"));
+    assert.equal(renderLiveProvider(propsB).speedVal.value, 50);
 
     // Switching back from streaming Thread B to idle Thread A must immediately yield null without leaking Thread B speed
     stateCursor = 0;

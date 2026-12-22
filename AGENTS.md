@@ -87,7 +87,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，混淆名（如 `Cs`、`ve`
 - **现象**：`最近轮次平均输出速度` 始终显示 `—`，`本轮耗时` 整段消失，流式项的 `startedAt`/`updatedAt` 区间全部为空。
 - **根因**：T3 Code 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTime.Utc` 实例（含 `.epochMilliseconds`，其 `.toString()` 返回 `"DateTime.Utc(2026-...)"`），调用 `Date.parse(obj)` 必然返回 `NaN`。
 - **正确做法**：所有时间字段解析一律使用 `t3ParseTimestamp(v)`（优先读 `.epochMilliseconds` / `.epochMillis` / `.getTime()` / `.toJSON()`，最后回退 `Date.parse(str)`）；单测必须包含模拟 `DateTime.Utc` 对象的回归用例。
-- 输出速度统计面向的是**模型本身解码速度（活跃输出总 Token ÷ 合并后的活跃输出总时长，剔除 TTFT 与工具等待）**，按 1 秒统计间隔平稳收敛，不在工具停顿期归零闪烁；切换 `threadRef` 时须用 `threadKey` 标记输出并在清理函数里退订旧 atom、清零状态。
+- 输出速度口径是**上报的输出 token ÷ 扣除工具与等待后的模型时间**（含首字延迟，界面标 `≈`，缺数据不显示），详见 [usage-rings 3.3](docs/modules/usage-rings.md)；切换 `threadRef` 时须用 `threadKey` 标记输出并在清理函数里退订旧 atom、清零状态。
 
 ### 坑 5：`tests/verify.cjs` 中轻量 React Mock 的 `useRef` 不跨渲染持久
 - `tests/verify.cjs` 的无 DOM React mock 里，`useState` 会按 slot 跨 render 持久存储，而 `useRef` 每次返回新对象 `({ current: init })`。
