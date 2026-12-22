@@ -2181,6 +2181,84 @@ function verifyUsageRingsUX(asar) {
   assert(cosmicBtn && cosmicBtn.props["data-checked"] === "true", "standalone ∞ button merges as checked in cosmic mode");
   cosmicBtn.props.onClick();
   assert.equal(cosmicToggled, false);
+
+  // Continuous multi-step Ultra -> Persistent mouse drag must stay locked when pointer keeps moving right,
+  // and dragging left past the hysteresis threshold must cleanly unlock back onto the track.
+  {
+    const dragEvents = [];
+    let liveStep = 3;
+    let liveCosmic = false;
+    const mockTrack = {
+      dataset: {},
+      getBoundingClientRect: () => ({ left: 100, width: 212 }),
+      setPointerCapture() {},
+    };
+    const mockRow = { dataset: {}, getBoundingClientRect: () => ({ left: 100, width: 248 }) };
+    const mockThumb = { style: {} };
+    const mockFill = { style: {}, dataset: {} };
+    const renderDraggable = () => {
+      stateCursor = 0;
+      const tree = sandbox.T3EffortSlider({
+        steps: effortSteps,
+        activeIndex: liveStep,
+        disabled: false,
+        cosmic: liveCosmic,
+        cosmicToggle: {
+          label: "Persistent",
+          onChange: (v) => {
+            liveCosmic = v;
+            dragEvents.push(v);
+          },
+        },
+        onSelectIndex: (idx) => {
+          liveStep = idx;
+        },
+      });
+      tree.props.ref.current = mockRow;
+      const trackNode = findNodes(tree, (n) => n.props?.className === "t3e-slider-track")[0];
+      trackNode.props.ref.current = mockTrack;
+      const thumbNode = findNodes(tree, (n) => n.props?.className === "t3e-slider-thumb")[0];
+      thumbNode.props.ref.current = mockThumb;
+      const fillNode = findNodes(tree, (n) => n.props?.className === "t3e-slider-fill")[0];
+      fillNode.props.ref.current = mockFill;
+      return trackNode;
+    };
+    states.length = 0;
+    let trackNode = renderDraggable();
+    // Grab thumb at Ultra (ultraX = 200 -> clientX = 300) and move in 10 incremental steps past ∞ (to clientX = 360).
+    trackNode.props.onPointerDown({
+      button: 0,
+      clientX: 300,
+      pointerId: 1,
+      target: mockThumb,
+      currentTarget: mockTrack,
+      preventDefault() {},
+    });
+    for (let x = 306; x <= 360; x += 6) {
+      trackNode.props.onPointerMove({ clientX: x, buttons: 1, pointerType: "mouse" });
+    }
+    assert.equal(liveCosmic, true, "continuous multi-step mouse drag past Ultra must lock Persistent and NOT self-unlock on subsequent pointermove");
+    assert.deepEqual(dragEvents, [true], "locking Persistent during continuous right drag must only emit a single true transition");
+    trackNode.props.onPointerUp();
+    assert.equal(liveCosmic, true, "releasing after continuous pull-to-lock must keep Persistent active");
+    // Dragging past ∞ then sweeping back left past hysteresis must cleanly unlock back onto the track.
+    trackNode.props.onPointerDown({
+      button: 0,
+      clientX: 300,
+      pointerId: 2,
+      target: mockThumb,
+      currentTarget: mockTrack,
+      preventDefault() {},
+    });
+    for (let x = 306; x <= 342; x += 6) {
+      trackNode.props.onPointerMove({ clientX: x, buttons: 1, pointerType: "mouse" });
+    }
+    for (let x = 336; x >= 200; x -= 12) {
+      trackNode.props.onPointerMove({ clientX: x, buttons: 1, pointerType: "mouse" });
+    }
+    trackNode.props.onPointerUp();
+    assert.equal(liveCosmic, false, "pulling back left past hysteresis threshold must cleanly unlock Persistent");
+  }
   states.length = 0;
   stateCursor = 0;
 
