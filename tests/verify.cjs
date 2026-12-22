@@ -2170,6 +2170,13 @@ function verifyUsageRingsUX(asar) {
     "cosmic mode glides the 28px white thumb directly onto the ∞ center without wrapping past its right edge");
   assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-slider-fill")[0].props.style.width, "calc(100% + 22px)",
     "cosmic fill stops cleanly at the ∞ center so the protruding white thumb caps the right end");
+  assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-aurora-canvas").length, 1,
+    "aurora WebGL canvas mounts inside the unified highlight layer");
+  assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-orbit-canvas").length, 1,
+    "2D orbital starfield canvas mounts on the slider row");
+  const lensesSvg = findNodes(cosmicTree, (n) => n.props?.className === "t3e-lenses-svg")[0];
+  assert(lensesSvg && lensesSvg.props.width === 64 && lensesSvg.props.height === 40,
+    "real-time liquid metaball SVG declares explicit <=64px intrinsic dimensions");
   const cosmicBtn = findNodes(cosmicTree, (n) => /\bt3e-cosmic-btn\b/.test(n.props?.className || ""))[0];
   assert(cosmicBtn && cosmicBtn.props["data-checked"] === "true", "standalone ∞ button merges as checked in cosmic mode");
   cosmicBtn.props.onClick();
