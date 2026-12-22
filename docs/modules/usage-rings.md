@@ -32,7 +32,7 @@ Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-a
 - 模型按钮与思考深度按钮合并为一个控件组：`[ 图标 模型名 ]` + `[ ▂▄▆ High ]`。
 - **多账号标记（复用官方图标规则）**：模型按钮和 Harness 网格的供应商图标直接用宿主 `ProviderIcon` 的 `showBadge` / `badgeText`，是否显示、显示什么都由宿主的两个函数决定，运行时只转发：`shouldShowInstanceBadge(entry, entries)`（同一 driver 有两个及以上账号，ACP 还要同 agent；或实例配了强调色）和 `getInstanceBadgeText(entry, entries)`（官方首字母算法：`baro` → `BA`、`Work Codex` → `WC`，重名时自动消歧）。图标 props 与官方选择器一致（`size: "compact"`、`className: "h-4"`、`indicatorBackground`）。补丁用 `optionalModernAlias` 解析这两个函数；解析不到就不注入，运行时不显示角标。
 - 选择模型面板：2×2 Harness 网格（超过 4 个可展开）、模型搜索、按 Claude / Codex 切换额度视图、访问权限切换、思考深度直达。
-- 思考深度面板：可点击/拖拽/键盘吸附的分段滑块；最高档点亮蓝紫星空流光并联动加速开关；右侧一键恢复默认。
+- 思考深度面板：可点击/连续拖拽并磁吸归位的分段滑块（鼠标悬停靠近某档位圆点时该点平滑放大约 2× 提示落点）；最高档点亮蓝紫星空流光、触发 10 粒紫色星环粒子爆散并平滑展开「使用额度消耗更快」提示，底栏深度标签同步变紫；Ultracode 开启时切入深空紫星轨；左上角速度闪电点击弹跳、右侧重置按钮点击旋转 360° 归位。
 - **速度档位**：模型与推理弹窗显示当前模型支持的 Standard / Fast / Ultrafast；Fast 实心单闪电，Ultrafast 紫色双闪电；只支持两档的模型继续显示两档。解析逻辑：`t3ClassifySpeedTier()` / `t3ResolveSpeedOptions()`。
 - **Ultracode 开关**：0.1.14 的 `findSpeedTrait` 把 `ultracode` 从 `columnToggles` 拆到独立的 `ultracodeToggle`；推理面板会额外渲染 Ultracode 开关，点击直接调用宿主的 `changeBoolean`，不再静默吞掉该能力。Ultracode 不是速度档位：它是分隔线下的独立开关行，不用闪电图标。不支持速度档位的模型不绘制左上角闪电。
 
@@ -43,7 +43,7 @@ Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-a
 - 0.1.14 的 `resolveAccountLimits` 需要第 5 个参数 `model`；同时新增 `{kind:"pool"}` 额度池与 HTTP `quotaAccounts` 窗口。`t3ResolveLimits()` 会带上当前模型，并在账号维度找不到时回退到 pool 窗口，避免共享池额度显示为 `—`。
 - 悬停展开「用量」卡：沿用 `.t3e-card` 紧凑宽度，每个额度池一行，左侧同心双环（36px，外环 7d、内环 5h），右侧 `13px` 标题与“当前”徽标，下方两行左右两端对齐图例（左侧「色点 · 窗口名 · 12px 粗体剩余%」，右侧 `11.5px` 重置倒计时）。只有一个窗口的池画 32px 单环。外环橙、内环绿，剩余 ≤20% 转警告橙、≤10% 转红。函数 `t3QuotaRow()`。
 - 模型面板的账号卡两行显示：账号名，加“当前账号”或其他账号的最低剩余额度（低于 15% 标红）。
-- 卡片与面板动效只用 `transform` / `opacity`（约 140–160ms），双环出现时带一次缩放旋入；`prefers-reduced-motion` 下关闭；思考深度滑块沿用原有过渡。
+- 卡片与面板动效只用 `transform` / `opacity`（约 140–220ms 弹性曲线）：卡片自底弹出、模型↔思考深度视图切换过渡、按钮与行条目按压微缩放、对勾弹入、双环旋入与最高档星环爆散；`prefers-reduced-motion` 下全部关闭。
 - 右侧详情面板用 `T3DetailsUsageRings` / `T3DetailsContextRing` 替换宿主原生条形图区域；配额行与上下文行均采用无底纹紧凑行（配额为 32px 左双环 + 13px 标题与单行 12px 色点百分比；上下文为 32px 左单环 + 标题/用量 + 右侧 13px 百分比），机器负载保持淡底环形卡。上下文剩余低于 15% 标红、占用 75% 起标橙。
 - **0.1.17 详情面板 props 变化**：宿主的用量详情组件不再收到 `providers`，改为用 `environmentId` / `cwd` 自己取（`filter(useAtomValue(ns.providersValueAtom(env)) ?? [], cwd)`）。补丁从该组件源码里抽出 `detailsProvidersAtom` / `detailsUseAtomValue` / `detailsFilterProviders` / `detailsEmptyProviders` 四个绑定，运行时在没有 `props.providers` 时用它们补齐，并把线程 `model` 作为 `resolveAccountLimits` 的第 5 个参数。`t3ResolveLimits()` 对非数组 `providers` 返回 `null`，并吞掉宿主解析器抛出的异常，避免装饰性额度面板拖垮整个线程视图。回归现象：详情面板一打开就报 `Cannot read properties of undefined (reading 'find')`（栈顶是 `t3ResolveLimits`）。
 

@@ -2122,9 +2122,12 @@ function verifyUsageRingsUX(asar) {
   memoSlots.length = 0;
   memoCursor = 0;
 
-  // 1) T3EffortSlider ticks remain visible inside & outside fill bar
+  // 1) T3EffortSlider ticks remain visible inside & outside fill bar, and entering max tier fires a 12-spark burst
+  states.length = 0;
+  stateCursor = 0;
+  const effortSteps = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }, { id: "max", label: "Max" }];
   const sliderTree = sandbox.T3EffortSlider({
-    steps: [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }, { id: "max", label: "Max" }],
+    steps: effortSteps,
     activeIndex: 2,
     disabled: false,
     onSelectIndex: () => {},
@@ -2132,6 +2135,18 @@ function verifyUsageRingsUX(asar) {
   const ticks = findNodes(sliderTree, (n) => n.props && n.props.className === "t3e-effort-tick");
   assert.equal(ticks.length, 4);
   assert.deepEqual(ticks.map((t) => t.props["data-filled"] === "true"), [true, true, true, false]);
+  assert.equal(ticks[2].props["data-active"], "true");
+  assert.equal(ticks[3].props["data-max-tick"], "true");
+  assert.equal(findNodes(sliderTree, (n) => n.props?.className === "t3e-max-burst").length, 0, "no burst below max tier");
+  stateCursor = 0;
+  sandbox.T3EffortSlider({ steps: effortSteps, activeIndex: 3, disabled: false, onSelectIndex: () => {} });
+  stateCursor = 0;
+  const maxSliderTree = sandbox.T3EffortSlider({ steps: effortSteps, activeIndex: 3, disabled: false, onSelectIndex: () => {} });
+  const bursts = findNodes(maxSliderTree, (n) => n.props?.className === "t3e-max-burst");
+  assert.equal(bursts.length, 1, "entering max tier triggers purple radial sparkle burst");
+  assert.equal(bursts[0].props.children.length, 10);
+  states.length = 0;
+  stateCursor = 0;
 
   // 2) T3ComposerQuotaRing tracks composer harness & model dynamically even when outer vs differs
   const providers = [
