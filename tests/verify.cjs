@@ -5403,7 +5403,7 @@ console.log("   OK");
 
 console.log("3.9. Unit testing per-account Usage Limits...");
 function verifyUsageByAccount() {
-  const { createUsageByAccountRuntime, groupUsageAccounts, recommendUsageAccount, usageStatusLabel } =
+  const { createUsageByAccountRuntime, groupUsageAccounts, recommendUsageAccount, summarizeUsageGroup } =
     require("../lib/runtime-loader.cjs").loadRuntimeExports("usage-by-account-ui");
   const now = Date.parse("2026-12-23T00:00:00Z");
   const window = (kind, usedPercent, hours, id = kind, label = id) => ({
@@ -5422,14 +5422,14 @@ function verifyUsageByAccount() {
   const sonnet = window("weekly", 66, 24, "seven_day_sonnet", "Sonnet");
   const presentations = new Map([["local", { entry: { target: { label: "本机" } }, serverConfig: {
     providers: [
-      instance("codex", "48team", [fiveHours, soon]),
+      instance("codex", "48team", [fiveHours, soon], { accentColor: "#10a37f" }),
       instance("codex", "Free", [window("session", 71, 2), later]),
       instance("codex", "disabled", [fiveHours, soon], { enabled: false }),
       instance("antigravity", "Pro", [claudeAndGpt, gemini]),
       instance("antigravity", "first", [], {
         usageLimits: { windows: [], unavailable: { reason: "probeFailed", message: "连接超时" } },
       }),
-      instance("claudeAgent", "Claude", [fiveHours, sonnet]),
+      instance("claudeAgent", "VPS", [window("session", 91, 2.5), sonnet]),
     ],
     usageLimitSources: [{
       id: "proxy", label: "测试来源", accounts: [{
@@ -5449,20 +5449,8 @@ function verifyUsageByAccount() {
   assert.equal(claude.accounts[0].week, null);
   assert.deepEqual(claude.accounts[0].extraWindows, [sonnet]);
 
-  const pace = (selected, tick) => {
-    assert.equal(tick, now);
-    return selected.kind === "weekly" ? "under" : "ahead";
-  };
-  assert.equal(usageStatusLabel(soon, fiveHours, now, pace), "够用");
-  assert.equal(usageStatusLabel(null, fiveHours, now, pace), "省着点");
-  assert.equal(usageStatusLabel(soon, fiveHours, now, () => "on"), "正常");
-  assert.equal(usageStatusLabel(soon, fiveHours, now, () => null), null);
-  assert.equal(usageStatusLabel(null, null, now, () => assert.fail("No window to measure")), null);
+  assert.equal(codex.accentColor, "#10a37f");
   const dateTime = { epochMilliseconds: Date.parse(soon.resetsAt) };
-  assert.equal(usageStatusLabel({ ...soon, resetsAt: dateTime }, null, now, (selected) => {
-    assert.equal(selected.resetsAt, soon.resetsAt);
-    return "under";
-  }), "够用");
 
   const [preferred, second] = codex.accounts;
   assert.equal(recommendUsageAccount([second, preferred], now), preferred);
@@ -5481,13 +5469,40 @@ function verifyUsageByAccount() {
   assert.equal(recommendUsageAccount(antigravity.accounts, now), null);
   const tied = { ...second, week: { ...later, resetsAt: dateTime } };
   assert.equal(recommendUsageAccount([preferred, tied], now), tied);
+  assert.deepEqual(summarizeUsageGroup(codex.accounts, now), { representative: preferred, recommended: preferred });
+  assert.deepEqual(summarizeUsageGroup(claude.accounts, now), { representative: claude.accounts[0], recommended: null });
+  assert.deepEqual(summarizeUsageGroup(antigravity.accounts, now), { representative: null, recommended: null });
+  for (const unavailable of [antigravity.accounts[1], { ...preferred, fiveHours: window("session", 100, 4) }]) {
+    assert.deepEqual(summarizeUsageGroup([unavailable], now), { representative: null, recommended: null });
+  }
 
   const originalLimits = () => {};
   const props = { presentations, now };
   const Limits = createUsageByAccountRuntime({
-    jsx: (type, props) => ({ type, props }), originalLimits, pace, instanceLabel, usageProviders: {},
+    jsx: (type, props) => ({ type, props }), originalLimits, instanceLabel,
+    usageProviders: {
+      codex: { driverKind: "codex", color: "var(--contrast-foreground)" },
+      antigravity: { driverKind: "antigravity", color: "#8c7bd1" },
+    },
   });
   const tree = Limits(props);
+  const [, hero, codexCard, antigravityCard, claudeCard] = tree.props.children;
+  const [codexTile, antigravityTile, claudeTile] = hero.props.children;
+  assert.equal(codexTile.props.style["--t3e-limits-color"], "#10a37f");
+  assert.equal(antigravityTile.props.style["--t3e-limits-color"], "#8c7bd1");
+  assert.equal(claudeCard.props.style["--t3e-limits-color"], "#d97757");
+  assert.equal(codexTile.props.children[0].props["aria-label"], "5 小时剩余 68%");
+  assert.equal(antigravityTile.props.children[0], false, "Unavailable groups have no ring");
+  assert.match(claudeTile.props.className, /t3e-limits-low/);
+  assert.match(codexCard.props.children[1].props.className, /t3e-limits-picked/);
+  assert.equal(antigravityCard.props.children[1].props.className, "t3e-limits-row");
+  assert.equal(claudeCard.props.children[1].props.className, "t3e-limits-row");
+  const lowWindow = claudeCard.props.children[1].props.children[2];
+  assert.equal(lowWindow.props.className, "t3e-limits-low");
+  const claudeProvider = presentations.get("local").serverConfig.providers.at(-1);
+  claudeProvider.usageLimits.windows[0] = window("session", 85, 2.5);
+  const exactThreshold = Limits(props).props.children[1].props.children[2];
+  assert.equal(exactThreshold.props.className, "t3e-limits-tile", "Exactly 15% stays in the driver accent");
   const disclosure = tree.props.children.at(-1);
   assert.equal(disclosure.type, "details");
   assert.equal(disclosure.props.open, undefined);
@@ -5496,10 +5511,11 @@ function verifyUsageByAccount() {
   assert.equal(native.type, originalLimits);
   assert.equal(native.props, props, "Preserve the original component and its filtered props");
   const visible = JSON.stringify(tree, (key, value) => key === "presentations" ? undefined : value);
-  for (const label of ["现在建议用：", "剩余 68%", "剩余 29%", "够用", "后重置", "连接超时", "Sonnet"]) {
+  for (const label of ["68%", "29%", "9%", "建议用", "快用完了", "2 小时 30 分后恢复",
+    "本周剩 63%", "暂无可用账号", "Claude and GPT · 5 小时", "后重置", "连接超时", "Sonnet"]) {
     assert(visible.includes(label), `Missing account overview label: ${label}`);
   }
-  assert(!visible.includes('"children":"disabled"'));
+  assert.doesNotMatch(visible, /"children":"disabled"|现在建议用：|够用|正常|省着点/);
   assert(resolveInstallPlan(ALL_PATCHES, { packs: ["composer"] }).selectedPatches.includes(usageByAccount));
   assert.deepEqual(resolveInstallPlan(ALL_PATCHES, { packs: ["composer"], flags: new Set(["--no-usage-by-account"]) })
     .selectedPatches.map(({ id }) => id), ["usage-rings"]);
