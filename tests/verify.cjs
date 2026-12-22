@@ -2145,6 +2145,22 @@ function verifyUsageRingsUX(asar) {
   const bursts = findNodes(maxSliderTree, (n) => n.props?.className === "t3e-max-burst");
   assert.equal(bursts.length, 1, "entering max tier triggers purple radial sparkle burst");
   assert.equal(bursts[0].props.children.length, 10);
+  assert.equal(findNodes(maxSliderTree, (n) => n.props?.className === "t3e-slider-fill-ultra").length, 1);
+  assert.equal(findNodes(maxSliderTree, (n) => n.props?.className === "t3e-slider-stars").length, 1);
+  let cosmicToggled = null;
+  stateCursor = 0;
+  const cosmicTree = sandbox.T3EffortSlider({
+    steps: effortSteps,
+    activeIndex: 2,
+    disabled: false,
+    cosmic: true,
+    cosmicToggle: { label: "Persistent", onChange: (v) => { cosmicToggled = v; } },
+    onSelectIndex: () => {},
+  });
+  const cosmicBtn = findNodes(cosmicTree, (n) => /\bt3e-cosmic-btn\b/.test(n.props?.className || ""))[0];
+  assert(cosmicBtn && cosmicBtn.props["data-checked"] === "true", "standalone ∞ button merges as checked in cosmic mode");
+  cosmicBtn.props.onClick();
+  assert.equal(cosmicToggled, false);
   states.length = 0;
   stateCursor = 0;
 
