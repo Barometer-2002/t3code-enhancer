@@ -6,7 +6,7 @@
 
 `usage-rings` 是体量最大的模块：把 T3 Code 的原生输入框底栏升级为 ChatGPT / Codex 风格的 `+` 菜单、常驻权限、合一模型/思考深度面板、`5h/7d` 双环额度、上下文占比与实时 `tok/s` 统计。
 
-- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V46`）
+- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V47`）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（约 5,000 行，零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ChatView-*.js`
 - 归属 Pack：`composer`
@@ -52,9 +52,9 @@
 
 ### 2.6 上下文与实时速度
 
-- 底栏右侧显示 `上下文占比 · tok/s`（例如 `3.5% · 61.7 tok/s`），替换原来的具体 token 占用数。
+- 底栏右侧显示 `上下文占比 · tok/s`（例如 `3.5% · ≈28 tok/s`），替换原来的具体 token 占用数。
 - 悬停统计卡：上下文进度、自动压缩刻度、会话费用、缓存命中率、回合/步骤、本轮耗时、输入/输出 token。
-- 速度口径：**模型实际解码速度 = 活跃输出总 Token ÷ 合并后的活跃输出总时长**，剔除 TTFT 与工具等待；工具停顿期保持当前均值，不归零闪烁。
+- 速度口径：**供应商上报的输出 token（含思考与工具调用参数）÷ 未被工具或用户等待占用的模型时间**。客户端拿不到每次调用的首字时间，首字延迟计入分母，所以一律标 `≈`，数值低于纯解码速度。没有上报 token（ACP、部分 Antigravity 轮次）、含子代理、用量不完整时不显示，不用正文长度估算。
 - 速度档位与 `tok/s` 共用底栏胶囊，不额外占行。
 
 ## 3. 实现结构
@@ -87,10 +87,11 @@
 - `ChatView` 主视图订阅的是 `quietThreadAtom(ref)`，该 atom 会剥离流式项的 `text` / `updatedAt`，并在流式期间抑制重渲染。**禁止把主视图改成订阅 `threadAtom`**。
 - `T3RingsCtxProvider` 内部单独用 `atomRegistry.subscribe(threadAtoms.threadAtom(threadRef), cb, { immediate: true })` 订阅未剥离投影。
 - 采样器用 `useState(() => ({ ... }))` 持有（`tests/verify.cjs` 的 React mock 中 `useRef` 不跨渲染持久）。
-- 统计间隔 `T3_SPEED_STAT_INTERVAL_MS = 1000ms`；暂停判定 `T3_SPEED_PAUSE_GAP_MS = 2500ms`；空闲阈值 `T3_SPEED_IDLE_THRESHOLD_MS = 1800ms`；首帧 `250ms`。
+- 运行中：`t3UpdateSpeedTracker()` 按 `providerTurn.tokenUsage`（最近一次模型调用）逐次累加，重复上报只计一次；中途订阅且之前已有工具完成时，第一条只作起点。Antigravity / ACP 没有逐次用量，运行中不给实时值。界面最多每 `T3_SPEED_STAT_INTERVAL_MS = 1000ms` 更新一次。
 - 只更新隔离的 `T3LiveSpeedCtx`，利用透传 `children` 引用避免宿主对话树重渲染。
 - 切换 `threadRef` 时用 `threadKey` 标记，清理函数退订旧 atom 并清零采样器。
-- 轮次完成后，`t3LastTurnOutputRate()` 优先用未剥离 `turnItems` 的活跃输出时长计算；`reasoning` 未落盘时，自动扣减没有计时的 `reasoningTokens`。
+- 轮次完成后只看最近一个结束的轮次：`t3TurnOutputRate()` = `turnTokenUsage.outputTokens`（减 `otherUsage`）÷ `t3ModelActiveMs()`。后者从轮次墙钟里扣除工具、审批、提问与压缩区间（并行只扣一次）；模型在某工具还没结束时已产出新条目，该工具从那一刻起不再扣除。
+- 改口径前的教训：旧算法分子是整轮 token，分母只有正文和思考条目时长；Claude 正文条目常只记 30ms、Codex 思考条目只是摘要，真实轮次上能算出上千乃至几十万 tok/s。
 
 ### 3.4 时间字段
 
@@ -110,7 +111,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 | 当前模型 | `threadRef.modelSelection.model` / `activeModel` | 环图与面板联动 |
 | 上下文 | `contextWindow` / `usedTokens` | 占比、进度、压缩刻度 |
 | 费用/缓存 | 宿主 runtime 的 `getWindow*` / provider usage | 缺失字段显示 `—`，不猜测 |
-| 流式输出 | `threadAtoms.threadAtom(ref)` 的 `turnItems` | 仅用于速度采样，不进入主视图 |
+| 输出速度 | `providerTurns[].tokenUsage` / `turnTokenUsage` + `turnItems` 时间戳 | 仅用于速度统计，不进入主视图 |
 | 本地草稿 | `composerDraftStore` | `+` 菜单附加文件/上下文时读写 |
 
 ## 5. 升级锚点
@@ -132,7 +133,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 
 ## 7. 边界与风险
 
-- 统计只面向“模型解码速度”，不把工具等待算进去；不要为了数字好看改口径。
+- 速度是带首字延迟的估算值；不要拿正文长度补缺失数据，也不要去掉 `≈`。
 - `+` 菜单的上下文类型依赖宿主能力（如 `canAttachEnvSelector`），缺失时对应项应禁用/隐藏，而不是报错。
 - 额度字段缺失是正常现象（部分 provider 不上报细分），显示 `—`，禁止用上下文大小冒充累计消耗。
 - 补丁与 `new-chat-layout`、`workspace-floating-panels` 共同作用于 `ChatView`；修改注入顺序或 memo 槽位时必须三模块联测。
