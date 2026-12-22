@@ -10,13 +10,13 @@
 2. **本地 ASAR 静态重打包**：把补丁注入 T3 Code 的前端 chunk / Electron 主进程，实现去遥测、托盘、输入框、时间线、工作区浮窗等功能。
 3. **外置零混淆运行时**（`lib/runtime/*.mjs`）：复杂交互源码独立存放，构建时按内容哈希写入 ASAR，便于审计与跨版本维护。
 
-产品由 **5 个功能模块（PACKS）** 组成，共 **21 个通用补丁**，另有 1 个 macOS 独立模式专用补丁。
+产品由 **5 个功能模块（PACKS）** 组成，共 **22 个通用补丁**，另有 1 个 macOS 独立模式专用补丁。
 
 | Pack | 名称 | 原子补丁 | 外置运行时 |
 | --- | --- | --- | --- |
 | `theme` | ChatGPT 外观主题 | 无（主题 JSON） | — |
 | `privacy` | 隐私与去遥测 | 5 个（服务端核心/Relay/Client/设置 UI/桌面主进程） | — |
-| `composer` | 输出框与额度圈 | `usage-rings` | `usage-rings-ui.mjs` |
+| `composer` | 输出框与额度圈 | `usage-rings`、`usage-by-account` | `usage-rings-ui.mjs`、`usage-by-account-ui.mjs` |
 | `chat` | 聊天分级与 Diff | 6 个（时间线 2、Diff 3、文件栏 1） | `timeline-ui.mjs`、`inline-diff-ui.mjs`、`files-explorer-ui.mjs` |
 | `workspace` | 整体界面与小窗交互 | 9 个（侧栏和对话布局 2、浮窗 6、托盘 1） | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
 
@@ -44,8 +44,8 @@ flowchart TD
     Engine["补丁构建与校验引擎: lib/engine.cjs"]
     AST["语义定位与 AST 门禁: lib/resolver.cjs + lib/js-ast.cjs + lib/runtime-loader.cjs"]
     ASAR["归档读写层: lib/asar.cjs"]
-    Patches["21 个通用补丁和 1 个 macOS 独立模式补丁"]
-    Runtime["6 个外置零混淆 ESM 运行时: lib/runtime/*.mjs"]
+    Patches["22 个通用补丁和 1 个 macOS 独立模式补丁"]
+    Runtime["7 个外置零混淆 ESM 运行时: lib/runtime/*.mjs"]
 
     Entry --> CLI
     CLI --> State
@@ -105,6 +105,7 @@ flowchart TD
 | 19 | `workspace-floating-preview-surface` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerBrowserSurface-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `floating-panels-ui.mjs` |
 | 20 | `workspace-floating-preview-store` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerUpdateAction-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | — |
 | 21 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V4` | — |
+| 22 | `usage-by-account` | `composer` | — | `apps/server/dist/client/assets/usagePagePreferences-*.js` | `T3_USAGE_BY_ACCOUNT_V1` | `usage-by-account-ui.mjs` |
 | 23 | `macos-user-data` | macOS 独立模式 | — | `apps/desktop/dist-electron/main.cjs` | `"t3code-enhancer-profile/electron"` | — |
 
 ### 同文件多补丁叠加顺序（极其关键）
@@ -210,7 +211,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 
 ### 4.2 外置 ESM 运行时与实时输出速度隔离架构（`lib/runtime/usage-rings-ui.mjs`）
 
-- **统一运行时契约**：6 个外置模块均为纯 ESM、零 `import`，导出 `createXxxRuntime(host)` 工厂函数及可单测纯函数。`mountRuntime()` 将其独立写入 ASAR 资产目录并按内容 SHA-256 命名，既免除对宿主大 chunk 的臃肿污染，又让 `verifyRuntimeAssets()` 与 `inspectArchive()` 可逐字节校验运行时完整性。
+- **统一运行时契约**：7 个外置模块均为纯 ESM、零 `import`，导出 `createXxxRuntime(host)` 工厂函数及可单测纯函数。`mountRuntime()` 将其独立写入 ASAR 资产目录并按内容 SHA-256 命名，既免除对宿主大 chunk 的臃肿污染，又让 `verifyRuntimeAssets()` 与 `inspectArchive()` 可逐字节校验运行时完整性。
 - **实时速度的隔离订阅**（重要范例）：宿主主视图订阅的投影剥掉了流式文本，本工具在独立的子 Provider 里另订完整投影，只更新隔离的 Context，对话树不重渲染。订阅方式、统计口径和时间字段解析见[输入框模块](modules/usage-rings.md#33-实时速度隔离订阅)。
 
 ### 4.3 全链路 5 项去遥测盾（`lib/patches/no-telemetry.cjs`）
@@ -222,7 +223,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 | 维度 | Windows（`cli.cjs`） | Linux AppImage（`linux.cjs`） | Linux `.deb`/解包（`cli.cjs`） | macOS（`macos.cjs`，Apple Silicon 实测） |
 | --- | --- | --- | --- | --- |
 | 归档形态 | `server.asar` + `app.asar` 双档分离 | 单档合并 `app.asar`（解压 `squashfs-root`） | 单档合并 `app.asar` | 单档合并 `app.asar`（独立副本 `.app`） |
-| 补丁数 | 19（server）+ 2（desktop） | 21 | 21 | 21（通用）+ 1（独立模式专用的 `macos-user-data`） |
+| 补丁数 | 20（server）+ 2（desktop） | 22 | 22 | 22（通用）+ 1（独立模式专用的 `macos-user-data`） |
 | 运行态检测 | PowerShell / WMI 进程检查 + 文件锁 | `/proc` 可执行文件/路径检测（`isLinuxAppRunning`） | 同左 | `lsof -w -t` 按可执行文件 inode 检测 |
 | 隔离与启动 | 原地替换 + `.before-t3code-enhancer` 备份 | `~/.local/share/t3code-enhancer/` + `launch.sh`（端口 3774） | 原地替换 + 备份 | `~/Applications/T3 Code Enhancer.app` + `Info.plist` + ad-hoc `codesign` |
 | 特殊约束 | 关闭托盘后才可写入 | 首装校验官方 AppImage SHA-256 | 支持 `--asar` | 禁止 `--asar` 原地改 `.app`，必须经 `--app` 重建并更新 `ElectronAsarIntegrity` |

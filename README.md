@@ -115,6 +115,7 @@ T3 Code `0.1.15` 原版与增强版的前后对比。先看整体界面，展开
 | **右下角后台系统托盘** | 点 `×` 隐藏到托盘不中断长任务，单击立刻唤回，右键随时切换「直接退出」或彻底关闭 | [详情](docs/modules/desktop-tray.md) |
 | **全链路隐私与去遥测** | 关闭匿名上报、停止读取本机 Claude / Codex 账号文件，并在桌面端拦截遥测域名 | [说明](docs/modules/privacy.md) |
 | **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（最高档星空流光）、Standard / Fast / Ultrafast 速度档位与 Ultracode 开关、`5h/7d` 双环额度、机器负载三环与底栏实时 `tok/s`、多账号时图标带官方首字母角标（如 `BA`） | [详情](docs/modules/usage-rings.md) |
+| **Usage 账号额度** | Limits 标签按供应商分组，每个账号独立显示额度、重置时间和用量节奏，可展开原版视图使用重置券 | [详情](docs/modules/usage-by-account.md) |
 | **对话时间线与行内 Diff** | 同文件连续读写自动折叠去重，对话内点击直出红绿语法高亮 Diff，文件栏升级为三段变更视图 | [详情](docs/modules/timeline.md) |
 | **工作区启动台与多浮窗** | 侧栏常驻搜索与最近搜索历史、新标签页搜索栏与单键启动、标签拖出变可缩放浮窗、全屏主对话状态胶囊、`Alt+S` 一键左右互换 | [详情](docs/modules/floating-panels.md) |
 
@@ -196,7 +197,7 @@ node cli.cjs uninstall                                # 一键还原官方原版
 ### 模块文档
 
 - 外观与隐私：[主题](docs/modules/theme.md) · [隐私和遥测](docs/modules/privacy.md)
-- 对话与文件：[输入框与统计](docs/modules/usage-rings.md) · [时间线](docs/modules/timeline.md) · [行内 Diff](docs/modules/inline-diff.md) · [文件侧栏](docs/modules/files-explorer.md)
+- 对话与文件：[输入框与统计](docs/modules/usage-rings.md) · [Usage 账号额度](docs/modules/usage-by-account.md) · [时间线](docs/modules/timeline.md) · [行内 Diff](docs/modules/inline-diff.md) · [文件侧栏](docs/modules/files-explorer.md)
 - 工作区与桌面：[侧栏搜索](docs/modules/sidebar-new-chat.md) · [新建对话](docs/modules/new-chat-layout.md) · [浮窗与标签页](docs/modules/floating-panels.md) · [系统托盘](docs/modules/desktop-tray.md)
 
 ## 说明与许可

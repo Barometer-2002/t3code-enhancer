@@ -23,6 +23,7 @@ const linuxCli = require("../linux.cjs");
 const macosCli = require("../macos.cjs");
 const timelineCollapse = require("../lib/patches/timeline-collapse.cjs");
 const usageRings = require("../lib/patches/usage-rings.cjs");
+const usageByAccount = require("../lib/patches/usage-by-account.cjs");
 const inlineFileDiff = require("../lib/patches/inline-file-diff.cjs");
 const filesChangesExplorer = require("../lib/patches/files-changes-explorer.cjs");
 const workspaceFloatingPanels = require("../lib/patches/workspace-floating-panels.cjs");
@@ -3654,6 +3655,7 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
     packs: ["theme", "composer"],
     flags: new Set(["--official", "--no-usage-rings"]),
   });
+  assert.deepEqual(strippedComposer.selectedPatches.map(({ id }) => id), ["usage-by-account"]);
   assert.equal(strippedComposer.needsLayer3Warning, false);
   assert.throws(() => resolveInstallPlan(ALL_PATCHES, { preset: "clean", flags: new Set(["--theme-only"]) }), /--theme-only/);
   assert.throws(() => resolveInstallPlan(ALL_PATCHES, { packs: ["theme"], flags: new Set(["--theme-only"]) }), /--theme-only/);
@@ -5074,7 +5076,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert.equal(patchedServer.enhancerVersion, require("../lib/version.cjs").ENHANCER_VERSION, "Patched ASAR must persist standardized enhancerVersion");
     assert.equal(getArchiveCompatibilityTier(patchedServer).tier, "auto-adapted", "Patched auto-adapted ASAR must persist auto-adapted tier in t3e-build-meta.json");
     assert.equal(summarizeModuleStates(patchedServer.modules.filter((m) => !hashOnlyPatchIds.has(m.id))).allInstalled, true, "Patched v0.1.99 server must report allInstalled");
-    verifyRuntimeAssets(patchedServer.asar, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "files-explorer-ui"]);
+    verifyRuntimeAssets(patchedServer.asar, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "usage-by-account-ui", "files-explorer-ui"]);
 
     // Verify ESM import linking checks final patched replacements (not stale baseline) & enforces default imports + wildcard re-exports
     const modKeyA = "apps/server/dist/esm-mod-a.js";
@@ -5399,6 +5401,112 @@ console.log("3.8. Unit testing versioned patch sets (T3 Code version detection -
 }
 console.log("   OK");
 
+console.log("3.9. Unit testing per-account Usage Limits...");
+function verifyUsageByAccount() {
+  const { createUsageByAccountRuntime, groupUsageAccounts, recommendUsageAccount, usageStatusLabel } =
+    require("../lib/runtime-loader.cjs").loadRuntimeExports("usage-by-account-ui");
+  const now = Date.parse("2026-12-23T00:00:00Z");
+  const window = (kind, usedPercent, hours, id = kind, label = id) => ({
+    id, kind, label, usedPercent,
+    windowDurationMins: kind === "session" ? 300 : 10_080,
+    resetsAt: new Date(now + hours * 3_600_000).toISOString(),
+  });
+  const instance = (driver, name, windows, more = {}) => ({
+    driver, instanceId: name, displayName: name, enabled: true, usageLimits: { windows }, ...more,
+  });
+  const fiveHours = window("session", 32, 4);
+  const soon = window("weekly", 37, 5);
+  const later = window("weekly", 12, 48);
+  const gemini = window("session", 5, 2, "gemini-5h", "Session");
+  const claudeAndGpt = window("session", 45, 2, "3p-5h", "Claude and GPT session");
+  const sonnet = window("weekly", 66, 24, "seven_day_sonnet", "Sonnet");
+  const presentations = new Map([["local", { entry: { target: { label: "本机" } }, serverConfig: {
+    providers: [
+      instance("codex", "48team", [fiveHours, soon]),
+      instance("codex", "Free", [window("session", 71, 2), later]),
+      instance("codex", "disabled", [fiveHours, soon], { enabled: false }),
+      instance("antigravity", "Pro", [claudeAndGpt, gemini]),
+      instance("antigravity", "first", [], {
+        usageLimits: { windows: [], unavailable: { reason: "probeFailed", message: "连接超时" } },
+      }),
+      instance("claudeAgent", "Claude", [fiveHours, sonnet]),
+    ],
+    usageLimitSources: [{
+      id: "proxy", label: "测试来源", accounts: [{
+        id: "example.json", driver: "codex", usageLimits: { windows: [fiveHours, later] },
+      }],
+    }],
+  } }]]);
+  const instanceLabel = (provider) => provider.displayName;
+  const [codex, antigravity, claude] = groupUsageAccounts(presentations, instanceLabel);
+  assert.deepEqual([codex.id, antigravity.id, claude.id], ["codex", "antigravity", "claudeAgent"]);
+  assert.deepEqual(codex.accounts.map((account) => account.name), ["48team", "Free", "example"]);
+  assert.deepEqual(codex.accounts.map((account) => account.fiveHours.usedPercent), [32, 71, 32]);
+  assert.deepEqual(codex.accounts.map((account) => account.week.usedPercent), [37, 12, 12]);
+  assert.equal(antigravity.accounts[0].fiveHours, gemini);
+  assert.deepEqual(antigravity.accounts[0].extraWindows, [claudeAndGpt]);
+  assert.equal(antigravity.accounts[1].notice, "读取失败 · 连接超时");
+  assert.equal(claude.accounts[0].week, null);
+  assert.deepEqual(claude.accounts[0].extraWindows, [sonnet]);
+
+  const pace = (selected, tick) => {
+    assert.equal(tick, now);
+    return selected.kind === "weekly" ? "under" : "ahead";
+  };
+  assert.equal(usageStatusLabel(soon, fiveHours, now, pace), "够用");
+  assert.equal(usageStatusLabel(null, fiveHours, now, pace), "省着点");
+  assert.equal(usageStatusLabel(soon, fiveHours, now, () => "on"), "正常");
+  assert.equal(usageStatusLabel(soon, fiveHours, now, () => null), null);
+  assert.equal(usageStatusLabel(null, null, now, () => assert.fail("No window to measure")), null);
+  const dateTime = { epochMilliseconds: Date.parse(soon.resetsAt) };
+  assert.equal(usageStatusLabel({ ...soon, resetsAt: dateTime }, null, now, (selected) => {
+    assert.equal(selected.resetsAt, soon.resetsAt);
+    return "under";
+  }), "够用");
+
+  const [preferred, second] = codex.accounts;
+  assert.equal(recommendUsageAccount([second, preferred], now), preferred);
+  assert.equal(recommendUsageAccount([preferred], now), null);
+  for (const ineligible of [
+    { week: window("weekly", 90, 5) },
+    { week: window("weekly", 20, -1) },
+    { week: { ...soon, resetsAt: undefined } },
+    { week: null },
+    { fiveHours: window("session", 100, 4) },
+    { fiveHours: window("session", 10, -1) },
+    { notice: "读取失败" },
+  ]) {
+    assert.equal(recommendUsageAccount([{ ...preferred, ...ineligible }, second], now), second);
+  }
+  assert.equal(recommendUsageAccount(antigravity.accounts, now), null);
+  const tied = { ...second, week: { ...later, resetsAt: dateTime } };
+  assert.equal(recommendUsageAccount([preferred, tied], now), tied);
+
+  const originalLimits = () => {};
+  const props = { presentations, now };
+  const Limits = createUsageByAccountRuntime({
+    jsx: (type, props) => ({ type, props }), originalLimits, pace, instanceLabel, usageProviders: {},
+  });
+  const tree = Limits(props);
+  const disclosure = tree.props.children.at(-1);
+  assert.equal(disclosure.type, "details");
+  assert.equal(disclosure.props.open, undefined);
+  assert.equal(disclosure.props.children[0].props.children, "原版视图");
+  const native = disclosure.props.children[1].props.children;
+  assert.equal(native.type, originalLimits);
+  assert.equal(native.props, props, "Preserve the original component and its filtered props");
+  const visible = JSON.stringify(tree, (key, value) => key === "presentations" ? undefined : value);
+  for (const label of ["现在建议用：", "剩余 68%", "剩余 29%", "够用", "后重置", "连接超时", "Sonnet"]) {
+    assert(visible.includes(label), `Missing account overview label: ${label}`);
+  }
+  assert(!visible.includes('"children":"disabled"'));
+  assert(resolveInstallPlan(ALL_PATCHES, { packs: ["composer"] }).selectedPatches.includes(usageByAccount));
+  assert.deepEqual(resolveInstallPlan(ALL_PATCHES, { packs: ["composer"], flags: new Set(["--no-usage-by-account"]) })
+    .selectedPatches.map(({ id }) => id), ["usage-rings"]);
+}
+verifyUsageByAccount();
+console.log("   OK");
+
 const cliArgs = process.argv.slice(2);
 const flagUnit = cliArgs.includes("--unit");
 const flagFull = cliArgs.includes("--full");
@@ -5434,17 +5542,17 @@ const siblingAppAsar = path.basename(source) === "server.asar"
 const isCombinedInput =
   baseline.asar.entries.some((e) => e.key.startsWith("apps/server/")) &&
   baseline.asar.entries.some((e) => e.key === "apps/desktop/dist-electron/main.cjs");
-// Cross-version architecture: 21 patches = 19 server + 2 desktop (no-telemetry-desktop in privacy, desktop-tray in workspace).
+// Cross-version architecture: 22 patches = 20 server + 2 desktop (no-telemetry-desktop in privacy, desktop-tray in workspace).
 const desktopPatches = [noTelemetry.desktopPatch, desktopTray];
 assert(noTelemetry.desktopPatch, "no-telemetry must export the desktopPatch");
-assert.equal(ALL_PATCHES.length, 21, "ALL_PATCHES must contain 19 server + 2 desktop patches");
+assert.equal(ALL_PATCHES.length, 22, "ALL_PATCHES must contain 20 server + 2 desktop patches");
 assert.deepEqual(ALL_PATCHES.filter((p) => p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).map((p) => p.id), ["no-telemetry-desktop", "desktop-tray"]);
-assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 19);
+assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 20);
 assert.deepEqual(PACKS.find((p) => p.id === "privacy").patchIds, ["no-telemetry", "no-telemetry-relay", "no-telemetry-client", "no-telemetry-ui", "no-telemetry-desktop"]);
 assert.equal(
   applicablePatchesForArchive(baseline.asar, ALL_PATCHES).length,
-  isCombinedInput ? 21 : 19,
-  isCombinedInput ? "Combined app.asar must receive all 21 patches" : "server.asar must receive exactly the 19 server patches"
+  isCombinedInput ? 22 : 20,
+  isCombinedInput ? "Combined app.asar must receive all 22 patches" : "server.asar must receive exactly the 20 server patches"
 );
 const desktopBaseline = isCombinedInput
   ? baseline
@@ -5478,7 +5586,7 @@ try {
     }
   }
   // External ESM runtime assets: content-hashed t3e-*.js files shipped inside the patched ASAR and imported by host chunks.
-  const runtimeAssets = verifyRuntimeAssets(verified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "files-explorer-ui"]);
+  const runtimeAssets = verifyRuntimeAssets(verified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "usage-by-account-ui", "files-explorer-ui"]);
   console.log("   runtime assets:", [...runtimeAssets].sort().join(", "));
   console.log("   OK -> built & verified:", report.map((r) => `${r.id}(${r.patched.slice(0, 10)})`).join(", "));
   console.log("5-8, 10. Verifying floating-panel and tab-bar runtime: frames, tab drag-out, toolbar, shell props, browser address...");
@@ -5626,13 +5734,13 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     }
     const combinedRaw = readAsar(combinedRawPath);
 
-    // B1. Linux combined ASAR receives all 21 ALL_PATCHES (19 server + 2 desktop) + all 6 external runtime assets
+    // B1. Linux combined ASAR receives all 22 ALL_PATCHES (20 server + 2 desktop) + all 7 external runtime assets
     const linuxCombinedOut = path.join(tmpRoot, "linux-combined.asar");
     const linuxPatches = applicablePatchesForArchive(combinedRaw, ALL_PATCHES);
-    assert.equal(linuxPatches.length, 21, "Combined Linux app.asar must apply all 21 patches");
+    assert.equal(linuxPatches.length, 22, "Combined Linux app.asar must apply all 22 patches");
     buildPatchedArchive(combinedRaw, linuxPatches, linuxCombinedOut);
     const linuxVerified = readAsar(linuxCombinedOut);
-    verifyRuntimeAssets(linuxVerified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "files-explorer-ui", "floating-panels-ui", "tab-bar-ui"]);
+    verifyRuntimeAssets(linuxVerified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "usage-by-account-ui", "files-explorer-ui", "floating-panels-ui", "tab-bar-ui"]);
 
     // B2. macOS combined ASAR receives all 20 macosCli.PATCHES (ALL_PATCHES + macos-user-data)
     const macCombinedOut = path.join(tmpRoot, "macos-combined.asar");

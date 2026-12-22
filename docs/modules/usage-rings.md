@@ -6,6 +6,8 @@
 
 `usage-rings` 是体量最大的模块：把 T3 Code 的原生输入框底栏升级为 ChatGPT / Codex 风格的 `+` 菜单、常驻权限、合一模型/思考深度面板、`5h/7d` 双环额度、上下文占比与实时 `tok/s` 统计。
 
+Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-account.md) 补丁提供。
+
 - 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V46`）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（约 5,000 行，零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ChatView-*.js`
