@@ -5675,7 +5675,7 @@ function findDefaultVerifyAsar() {
 }
 const source = explicitSource || findDefaultVerifyAsar();
 assert(source, "请提供原版 ASAR：node tests/verify.cjs <app.asar|server.asar>");
-const baseline = resolvePristineBaseline({
+let baseline = resolvePristineBaseline({
   source,
   backup: source + ".before-t3code-enhancer",
   legacyBackup: source + ".before-timeline-collapse",
@@ -5698,7 +5698,7 @@ assert.equal(
   isCombinedInput ? 22 : 20,
   isCombinedInput ? "Combined app.asar must receive all 22 patches" : "server.asar must receive exactly the 20 server patches"
 );
-const desktopBaseline = isCombinedInput
+let desktopBaseline = isCombinedInput
   ? baseline
   : (siblingAppAsar && fs.existsSync(siblingAppAsar)
       ? resolvePristineBaseline({
@@ -5712,7 +5712,7 @@ const tmpDesktopOut = !isCombinedInput && desktopBaseline ? path.join(os.tmpdir(
 try {
   const baselineApplicable = applicablePatchesForArchive(baseline.asar, ALL_PATCHES);
   const report = buildPatchedArchive(baseline.asar, baselineApplicable, tmpOut);
-  const verified = readAsar(tmpOut);
+  let verified = readAsar(tmpOut);
   for (const p of baselineApplicable) {
     const entry = findPatchTarget(verified, p);
     const entryStr = entry.content.toString("utf8");
@@ -5772,6 +5772,8 @@ try {
       const slimDesktop = isCombinedInput
         ? slimServer
         : createSlimAsar(desktopBaseline.asar, macosCli.PATCHES, path.join(slimDir, "app-slim.asar"));
+      // The slim fixtures are independent. Release both full-size archive pairs before stress builds.
+      baseline = desktopBaseline = verified = verifiedDesktop = null;
       console.log("17. Cross-Version Mutation & Auto-Adaptation Stress Test (synthetic v0.1.99 server + desktop archives)...");
       verifyCrossVersionMutation(slimServer, slimDesktop);
       console.log("   OK");
