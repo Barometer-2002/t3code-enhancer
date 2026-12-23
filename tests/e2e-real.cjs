@@ -271,7 +271,7 @@ async function checkWorkspace(evaluate, page, project) {
     assert(hit.target, "Covered button " + selector + " at " + JSON.stringify(point) + " by " + (hit.by || "viewport edge"));
     await clickAt(point);
   }
-  async function drag(selector, dx, dy) {
+  async function drag(selector, dx, dy, holdMs = 0) {
     const box = await rect(selector);
     assert(box?.width && box.height, "Missing drag target " + selector);
     const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -281,6 +281,7 @@ async function checkWorkspace(evaluate, page, project) {
     for (const fraction of [0.25, 0.5, 0.75, 1]) {
       await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: start.x + dx * fraction, y: start.y + dy * fraction, button: "left", buttons: 1 });
     }
+    if (holdMs) await delay(holdMs);
     await page("Input.dispatchMouseEvent", { type: "mouseReleased", ...end, button: "left", clickCount: 1 });
   }
   async function theme(id, mode) {
@@ -541,11 +542,26 @@ async function checkWorkspace(evaluate, page, project) {
   const slider = ".t3e-slider-track";
   await drag(".t3e-slider-thumb", (await rect(slider)).width, 0);
   await until("effort scrub to max", () => exists(slider + '[data-max="true"]'));
+  const infinity = '.t3e-cosmic-btn[aria-label="Persistent"]';
+  const effortIs = label => evaluate(`document.querySelector('.t3e-effort-heading')?.textContent === ${JSON.stringify(label)}`);
+  assert(await effortIs("Ultra") && await exists(infinity), "Persistent must be a separate ∞ button after Ultra");
+  await capture("composer-ultra", { dismissBanner: false });
+  await drag(".t3e-slider-thumb", 90, 0, 1150);
+  await until("native persistent effort", async () => await effortIs("Persistent") &&
+    await exists(infinity + '[aria-checked="true"]') && await exists('.t3e-model-trigger [data-cosmic="true"]'));
+  await capture("composer-persistent", { dismissBanner: false });
+  await drag(infinity, -35, 0);
+  await until("drag out of Persistent", () => effortIs("Ultra"));
   await evaluate("document.querySelector('.t3e-slider-track').focus()");
   await key("Home", "Home", 36);
   await until("effort keyboard home", () => exists(slider + '[aria-valuenow="0"]'));
   await key("ArrowRight", "ArrowRight", 39);
   await until("effort restored to medium", () => exists(slider + '[aria-valuenow="1"]'));
+  await click(infinity);
+  await until("click into Persistent", () => effortIs("Persistent"));
+  await click(infinity);
+  await until("restore previous effort", () => effortIs("Medium"));
+  console.log("Native Codex Ultra ↔ Persistent drag and click-to-restore passed");
   const speeds = await evaluate(`Array.from(document.querySelectorAll('.t3e-speed-opt')).map(el => ({
     height: el.getBoundingClientRect().height,
     textFits: el.lastElementChild.scrollWidth <= el.lastElementChild.clientWidth + 1,
@@ -670,6 +686,16 @@ async function checkWorkspace(evaluate, page, project) {
   await click(editGroup + ' [role="button"][aria-expanded="false"]', { scroll: true });
   await until("expanded edit group children", () => exists(editGroup + ' .t3e-same-file-children'));
   assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(editGroup + ' .t3e-same-file-children > *')}).length`), 2);
+  for (const [railSelector, iconSelector] of [
+    [".t3e-tool-group-flat", workIcon],
+    [editGroup + " .t3e-same-file-children", editGroup + " svg"],
+  ]) {
+    const rail = await rect(railSelector);
+    const parent = await rect(iconSelector);
+    const offset = rail.left + 0.5 - (parent.left + parent.width / 2);
+    console.log(railSelector, "rail center offset", offset, "px");
+    assert(Math.abs(offset) <= 0.5, "Tool rail must align with its parent icon");
+  }
   await capture("conversation-repeated-file-edits");
 
   // Inline diff card, then "Open in side Diff panel": this path mounts DiffPanel with a tool-call fallback.

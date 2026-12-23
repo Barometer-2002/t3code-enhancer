@@ -119,7 +119,7 @@ const methods = {
   } }),
   "config/read": () => ({ config: {}, origins: {} }),
   "model/list": () => ({ data: [{ id: model, model, displayName: "GPT-5.5-Codex", description: "E2E model", hidden: false, isDefault: true,
-    defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium", "high", "xhigh"].map(reasoningEffort => ({ reasoningEffort, description: reasoningEffort })),
+    defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "ultra", "persistent"].map(reasoningEffort => ({ reasoningEffort, description: reasoningEffort })),
     serviceTiers: [{ id: "priority", name: "Fast", description: "Fast tier" }, { id: "ultrafast", name: "Ultrafast", description: "Ultrafast tier" }],
   }] }),
   "skills/list": () => ({ data: [{ cwd: project, errors: [], skills: [] }] }),

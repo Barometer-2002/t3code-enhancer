@@ -2164,8 +2164,8 @@ function verifyUsageRingsUX(asar) {
     activeIndex: 2,
     disabled: false,
     cosmic: true,
-    cosmicToggle: { label: "Persistent", onChange: (v) => { cosmicToggled = v; } },
-    onSelectIndex: () => {},
+    persistentLabel: "Persistent",
+    onSelectIndex: (_index, locked) => { cosmicToggled = locked; },
   });
   assert.equal(findNodes(cosmicTree, (n) => n.props?.className === "t3e-slider-thumb")[0].props.style.left, "var(--t3e-x, calc(100% + 22px))",
     "cosmic mode glides the 28px white thumb directly onto the ∞ center without wrapping past its right edge");
@@ -2998,6 +2998,7 @@ function verifyUsageRingsUX(asar) {
   findSpeedTraitImpl = (selects, bools) => ({
     speedSelect: selects.find((d) => d.id === "serviceTier") ?? null,
     fastToggle: bools.find((d) => d.id === "fastMode") ?? null,
+    ultracodeToggle: bools.find((d) => d.id === "ultracode") ?? null,
   });
   getSelectChoicesImpl = (desc) => desc?.options ?? [];
 
@@ -3006,6 +3007,38 @@ function verifyUsageRingsUX(asar) {
     assert(btn, "Reset default effort button must render in effort card");
     btn.props.onClick();
   };
+
+  // Codex supplies Persistent as reasoningEffort, without an Ultracode boolean.
+  activeDriver = createStatefulTraitsDriver({
+    optionDescriptors: [{ id: "reasoningEffort", type: "select", options: [
+      { id: "medium", label: "Medium", isDefault: true },
+      { id: "persistent", label: "Persistent" }, { id: "ultra", label: "Ultra" },
+    ] }],
+    initialOptions: [{ id: "reasoningEffort", value: "persistent" }],
+  });
+  const renderNative = activeDriver.resetRender("gpt-6.3-astra", "codex");
+  const nativeSlider = () => findNodes(renderNative(), (n) => n.type === sandbox.T3EffortSlider)[0].props;
+  const initial = nativeSlider();
+  assert.equal(initial.cosmic, true);
+  assert.equal(initial.persistentLabel, "Persistent");
+  assert.equal(initial.steps.map(s => s.id).join(","), "medium,ultra");
+  assert.equal(initial.activeIndex, 1, "restored Persistent falls back to the last ordinary effort");
+  initial.onSelectIndex(1, false);
+  assert.equal(nativeSlider().cosmic, false);
+  nativeSlider().onSelectIndex(1, true);
+  clickResetBtn(renderNative());
+  assert.deepEqual(activeDriver.dispatches.map(d => [d.id, d.value]), [
+    ["reasoningEffort", "ultra"], ["reasoningEffort", "persistent"], ["reasoningEffort", "medium"],
+  ]);
+
+  activeDriver = createStatefulTraitsDriver({ provider: "claude", optionDescriptors: [
+    { id: "effort", type: "select", options: [{ id: "low" }, { id: "high", isDefault: true }] },
+    { id: "ultracode", type: "boolean", currentValue: false },
+  ] });
+  const withUltracode = activeDriver.resetRender("claude", "claude")();
+  assert.equal(findNodes(withUltracode, n => n.type === sandbox.T3EffortSlider)[0].props.persistentLabel, undefined);
+  findNodes(withUltracode, n => n.props?.className?.includes("t3e-ultracode-toggle"))[0].props.onClick();
+  assert.deepEqual(activeDriver.dispatches, [{ kind: "boolean", id: "ultracode", value: true }]);
 
   // 4a) Codex with serviceTier already default + reasoningEffort changed to xhigh -> must NOT be overwritten by serviceTier
   activeDriver = createStatefulTraitsDriver({
