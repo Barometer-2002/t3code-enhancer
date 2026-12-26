@@ -15,7 +15,6 @@ const { withInstallDirectoryLock } = require("../lib/install-state.cjs");
 const { inspectCompatibleSource, inferRepairPlanOptions, getSavedPlanPath, readSavedInstallPlan } = require("../lib/engine.cjs");
 const { packRelease, readZipEntries } = require("../scripts/pack-release.cjs");
 const { validateReleaseReadiness } = require("../scripts/publish-release.cjs");
-const noTelemetry = require("../lib/patches/no-telemetry.cjs");
 const desktopTray = require("../lib/patches/desktop-tray.cjs");
 const newChatLayout = require("../lib/patches/new-chat-layout.cjs");
 const sidebarNewChat = require("../lib/patches/sidebar-new-chat.cjs");
@@ -494,9 +493,9 @@ function verifyCrossPlatformCliUnit() {
   }
 
   // 2) Unified CLI & platform arg parsing (including flags before positional paths and implicit bundle paths)
-  const implicitLinux = parseCliArgs(["--preset", "clean", "/tmp/T3-Code-0.1.12-x86_64.AppImage"]);
+  const implicitLinux = parseCliArgs(["--preset", "chat-lite", "/tmp/T3-Code-0.1.12-x86_64.AppImage"]);
   assert.equal(implicitLinux.cmd, "install");
-  assert.equal(implicitLinux.preset, "clean");
+  assert.equal(implicitLinux.preset, "chat-lite");
   assert.deepEqual(implicitLinux.rest, ["/tmp/T3-Code-0.1.12-x86_64.AppImage"]);
 
   const implicitAppImageFlag = parseCliArgs(["--appimage", "/tmp/T3-Code.AppImage"]);
@@ -534,13 +533,13 @@ function verifyCrossPlatformCliUnit() {
     assert.equal(shouldDelegateToMacos(parseCliArgs(["status"])), false);
   });
   withPlatform("linux", () => {
-    assert.equal(shouldDelegateToLinux(parseCliArgs(["--preset", "clean", "/tmp/T3.AppImage"])), true);
+    assert.equal(shouldDelegateToLinux(parseCliArgs(["--preset", "chat-lite", "/tmp/T3.AppImage"])), true);
     assert.equal(shouldDelegateToLinux(parseCliArgs(["install", "--asar", "/opt/T3 Code/resources/app.asar"])), false);
     assert.equal(shouldDelegateToLinux(parseCliArgs(["build", "/tmp/out.asar"])), false);
     assert.equal(shouldDelegateToLinux(parseCliArgs(["--help"])), false);
     assert.deepEqual(
-      buildDelegatedArgs(implicitLinux, ["--preset", "clean", "/tmp/T3.AppImage"], implicitLinux.appImagePath),
-      ["install", "--preset", "clean", "/tmp/T3.AppImage"]
+      buildDelegatedArgs(implicitLinux, ["--preset", "chat-lite", "/tmp/T3.AppImage"], implicitLinux.appImagePath),
+      ["install", "--preset", "chat-lite", "/tmp/T3.AppImage"]
     );
     assert.deepEqual(
       buildDelegatedArgs(parseCliArgs(["--repair", "--appimage", "/tmp/T3.AppImage"]), ["--repair", "--appimage", "/tmp/T3.AppImage"], "/tmp/T3.AppImage"),
@@ -822,16 +821,29 @@ function verifyCrossPlatformCliUnit() {
   assert.equal(getArchiveCompatibilityTier({ modules: [{ pristine: true, compat: "auto-adapted" }] }).tier, "auto-adapted");
   assert.equal(getArchiveCompatibilityTier({ modules: [{ pristine: false }] }).tier, "incompatible");
 
-  const inferredClean = inferRepairPlanOptions(
+  const inferredChatLite = inferRepairPlanOptions(
     ALL_PATCHES.map((p) => ({
       id: p.id,
       key: p.id,
-      installed: PACKS.find((pk) => pk.id === "privacy").patchIds.includes(p.id),
+      installed: ["composer","chat"].some((id) => PACKS.find((pk) => pk.id === id).patchIds.includes(p.id)),
       pristine: true,
     })),
     { installed: true, managed: true, officialOnly: false }
   );
-  assert.equal(inferredClean.preset, "clean");
+  assert.equal(inferredChatLite.preset, "chat-lite");
+  const migrated = inferRepairPlanOptions([], null, new Set(), [{
+    packIds: ["theme", "privacy", "composer"], includeTheme: true,
+    selectedPatchIds: ["no-telemetry", "usage-rings"], excludedPatchIds: ["no-telemetry-ui", "usage-by-account"],
+  }]);
+  assert.deepEqual(migrated.packs, ["theme", "composer"]);
+  assert.deepEqual(migrated.exactPatchIds, ["usage-rings"]);
+  assert.deepEqual(migrated.excludePatchIds, ["usage-by-account"]);
+  assert.throws(() => inferRepairPlanOptions([], null, new Set(), [{
+    packIds: ["privacy"], selectedPatchIds: ["no-telemetry"], includeTheme: false,
+  }]), /已移除的遥测模块/);
+  assert.equal(inferRepairPlanOptions([], null, new Set(), [{
+    packIds: ["theme", "privacy"], selectedPatchIds: ["no-telemetry"], includeTheme: true,
+  }]).preset, "theme-only");
   const inferredPatchOnly = inferRepairPlanOptions(
     ALL_PATCHES.map((p) => ({
       id: p.id,
@@ -846,16 +858,15 @@ function verifyCrossPlatformCliUnit() {
 
   const macPaths = macosCli.getMacosPaths("/Users/tester");
   assert.equal(macPaths.installDirectory, path.join("/Users/tester", "Applications", "T3 Code Enhancer.app"));
-  const macIsoEnv = macosCli.buildInfoPlistEnv({ EXISTING: "1", INVALID_OBJ: { nested: true } }, false, macPaths, { disableTelemetry: true });
-  assert.equal(macIsoEnv.T3CODE_TELEMETRY_ENABLED, "false");
-  assert.equal(macIsoEnv.T3CODE_OTEL_SDK_DISABLED, "true");
+  const macIsoEnv = macosCli.buildInfoPlistEnv({ EXISTING: "1", INVALID_OBJ: { nested: true } }, false, macPaths);
+  assert.equal(macIsoEnv.T3CODE_TELEMETRY_ENABLED, undefined);
   assert.equal(macIsoEnv.T3CODE_HOME, path.join(macPaths.profileDirectory, "t3-home"));
   assert.equal("INVALID_OBJ" in macIsoEnv, false);
-  const macSharedEnv = macosCli.buildInfoPlistEnv(macIsoEnv, true, macPaths, { disableTelemetry: false });
+  const macSharedEnv = macosCli.buildInfoPlistEnv(macIsoEnv, true, macPaths);
   assert.equal("T3CODE_HOME" in macSharedEnv, false);
   assert.equal("T3CODE_TELEMETRY_ENABLED" in macSharedEnv, false);
   assert(macosCli.userDataPatch.apply('const cfg = { current: "t3code-v2", legacy: "T3 Code (Alpha)" };').includes(macosCli.userDataPatch.marker));
-  assert(linuxCli.buildLauncher(false).includes("T3CODE_TELEMETRY_ENABLED=false"));
+  assert(!linuxCli.buildLauncher(false).includes("T3CODE_TELEMETRY_ENABLED=false"));
   assert(!linuxCli.buildLauncher(true).includes("T3CODE_HOME="));
   assert.equal(macosCli.parseMacosArgs(["/Applications/Custom.app/"]).command, "install");
 
@@ -3524,8 +3535,7 @@ function verifyLinuxSupport(patchedAsarPath) {
     assert.equal(isoTheme.activated, true);
     assert.equal(linuxCli.usesSharedData(linuxPaths.installDirectory), false);
     assert(linuxCli.buildLauncher(false).includes('export T3CODE_HOME="$profile/t3-home"'));
-    assert(linuxCli.buildLauncher(false).includes("export T3CODE_TELEMETRY_ENABLED=false T3CODE_OTEL_SDK_DISABLED=true"));
-    assert(!linuxCli.buildLauncher(false, { disableTelemetry: false }).includes("T3CODE_TELEMETRY_ENABLED=false"));
+    assert(!linuxCli.buildLauncher(false).includes("T3CODE_TELEMETRY_ENABLED"));
     const isoInspect = linuxCli.inspectInstall(linuxPaths);
     assert.equal(isoInspect.summary.allInstalled, true);
     assert.equal(isoInspect.hasBackup, true);
@@ -3541,7 +3551,7 @@ function verifyLinuxSupport(patchedAsarPath) {
     assert.equal(sharedTheme.activated, true);
     assert.equal(linuxCli.usesSharedData(linuxPaths.installDirectory), true);
     assert(!linuxCli.buildLauncher(true).includes("T3CODE_HOME="));
-    assert(linuxCli.buildLauncher(true).includes("export T3CODE_TELEMETRY_ENABLED=false T3CODE_OTEL_SDK_DISABLED=true"));
+    assert(!linuxCli.buildLauncher(true).includes("T3CODE_OTEL_SDK_DISABLED"));
     const parsedLinux = linuxCli.parseLinuxArgs(["install", "--shared-data", "--official", "/tmp/T3.AppImage"]);
     assert.equal(parsedLinux.command, "install");
     assert.equal(parsedLinux.input, "/tmp/T3.AppImage");
@@ -3693,103 +3703,15 @@ function verify014Contracts(verifiedAsar) {
   assert.equal((css.match(/{/g) || []).length, (css.match(/}/g) || []).length, "theme CSS braces must balance");
 }
 
-function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
-  // 1) Verify no-telemetry across all 4 targets
-  const rl = findPatchTarget(verifiedAsar, noTelemetry).content.toString("utf8");
-  assert(rl.includes(noTelemetry.marker), "Missing no-telemetry marker in runtimeLayer");
-  assert(!rl.includes("Failed to read the linked T3 Connect account for telemetry"), "getServerOwners must not read linked connect account");
-
-  // Evaluate the three patched declarators (unminified up to 0.1.14, bundled in 0.1.15) and check they do nothing.
-  const { indexTopLevelDecls } = require("../lib/js-ast.cjs");
-  const declarations = [...new Set(indexTopLevelDecls(rl).values())];
-  const pick = (predicate, label) => {
-    const hits = declarations.filter(predicate);
-    assert.equal(hits.length, 1, `Missing patched telemetry declarator: ${label}`);
-    return hits[0];
-  };
-  const identity = pick((d) => /distinctId:\s*null,\s*installId:\s*null/.test(d) && d.length < 200, "identity");
-  const owners = pick((d) => /^[\w$]+\s*=\s*[\w$]+\(\s*function\s*\*\s*\(\)\s*\{\s*return \[\];?\s*\}\)$/.test(d), "owners");
-  const service = pick((d) => d.includes(noTelemetry.marker) && d.includes("AnalyticsService.of("), "analytics service");
-  assert(!/httpClient|posthog|ServerSecretStore/i.test(service), "Patched AnalyticsService must not keep any transport");
-  const runGen = (g) => {
-    const it = g();
-    let step = it.next();
-    while (!step.done) step = it.next();
-    return step.value;
-  };
-  const run = (effect) => (effect && typeof effect.run === "function" ? effect.run() : effect);
-  const telemetrySandbox = { AnalyticsService: { of: (impl) => impl } };
-  for (const declaration of [identity, owners, service]) {
-    const make = declaration.match(/^[\w$]+\s*=\s*([\w$]+)\(/)[1];
-    telemetrySandbox[make] = (genFn) => ({ run: () => runGen(genFn) });
-  }
-  for (const [, name] of service.matchAll(/:\s*(void_[\w$]*)/g)) telemetrySandbox[name] = undefined;
-  // 0.1.18: the tier status is a stream over a host Ref; stand in for both host helpers.
-  const statusStream = service.match(/statusChanges:([\w$]+)\(yield\*([\w$]+)\(/);
-  if (statusStream) {
-    telemetrySandbox[statusStream[1]] = (ref) => ({ stream: ref });
-    telemetrySandbox[statusStream[2]] = (value) => ({ *[Symbol.iterator]() { return { value }; } });
-  }
-  const names = [identity, owners, service].map((d) => d.match(/^[\w$]+/)[0]);
-  runInNewContext(
-    `${[identity, owners, service].map((d) => `var ${d};`).join("\n")}\nglobalThis.result = [${names.join(",")}];`,
-    telemetrySandbox
-  );
-  const [identityEffect, ownersEffect, serviceEffect] = telemetrySandbox.result;
-  assert.equal(JSON.stringify(run(identityEffect)), JSON.stringify({ distinctId: null, installId: null }));
-  assert.equal(JSON.stringify(run(ownersEffect)), "[]");
-  const svc = run(serviceEffect);
-  assert(!run(svc.record("any.event", {})), "record must be a no-op");
-  run(svc.flush);
-  run(svc.recordOwners([], "server"));
-  if (statusStream) {
-    assert.equal(run(svc.status).effectiveTier, "off", "telemetry status must stay off");
-    assert.equal(run(svc.status).lockedBy, "environment", "the settings page must show the tier as locked");
-    assert.equal(svc.statusChanges.stream.value.effectiveTier, "off");
-    assert.equal(run(svc.setTier({ tier: "full" })).effectiveTier, "off", "changing the tier must not re-enable telemetry");
-    assert.equal(run(svc.recordError({})), false);
-    run(svc.watchOwners([], "client"));
-  }
-
-  // Relay tracing disabled
-  const mer = findPatchTarget(verifiedAsar, noTelemetry.relayPatch).content.toString("utf8");
-  // 0.1.18: relay tracing, product events and the settings page all read one resolver.
-  const resolver = mer.match(/function resolveTelemetryStatus\(e\)\{\/\* T3_NO_TELEMETRY_RELAY_V\d+ \*\/return\{[^}]+\}\}/)?.[0];
-  assert(resolver, "resolveTelemetryStatus must be pinned to off");
-  const resolved = runInNewContext(`(${resolver})`)({ env: { T3CODE_TELEMETRY_ENABLED: "true", T3CODE_TELEMETRY_TIER: "full" }, configuredTier: "full" });
-  assert.equal(resolved.effectiveTier, "off");
-  assert.equal(resolved.lockedBy, "environment");
-
-  // Client Axiom exporter disabled
-  const utils = findPatchTarget(verifiedAsar, noTelemetry.clientPatch).content.toString("utf8");
-  assert.match(utils, /function\s+[\w$]+\(\)\{\/\* T3_NO_TELEMETRY_CLIENT_V1 \*\/return\s+[\w$]+\([\w$]+,[\w$]+\(\)\)\}/);
-  assert(!utils.includes("headers:{Authorization:`Bearer ${e.tracesToken}`"), "Axiom OTLP exporter body must be stripped");
-
-  // Settings UI privacy description updated
-  const sp = findPatchTarget(verifiedAsar, noTelemetry.uiPatch).content.toString("utf8");
-  assert(sp.includes(noTelemetry.uiPatch.marker));
-  assert(!sp.includes("including the anonymous usage data T3 Code collects"));
-  assert(!sp.includes("including the pseudonymous product usage data T3 Code collects"));
-
+function verifyAdapters(verifiedAsar, baselineAsar) {
   // 2) Verify packs & presets resolution
-  assert.equal(PACKS.length, 5);
-  assert.equal(PRESETS.length, 5);
+  assert.equal(PACKS.length, 4);
+  assert.throws(() => resolveInstallPlan(ALL_PATCHES, { packs: ["privacy"] }), /未知功能模块/);
+  assert(!ALL_PATCHES.some(({ id }) => id.startsWith("no-telemetry")));
+  assert.equal(PRESETS.length, 3);
   const fullPlan = resolveInstallPlan(ALL_PATCHES, { preset: "full" });
   assert.equal(fullPlan.selectedPatches.length, ALL_PATCHES.length);
   assert.equal(fullPlan.includeTheme, true);
-  assert.equal(fullPlan.telemetryDisabled, true);
-
-  const cleanPlan = resolveInstallPlan(ALL_PATCHES, { preset: "clean" });
-  assert.deepEqual(cleanPlan.packIds, ["theme", "privacy"]);
-  const privacyPatchIds = PACKS.find((p) => p.id === "privacy").patchIds;
-  assert(privacyPatchIds.includes("no-telemetry-desktop"), "Privacy pack must cover the desktop main-process telemetry patch");
-  for (const id of privacyPatchIds) assert(ALL_PATCHES.some((p) => p.id === id), `Privacy pack references unknown patch ${id}`);
-  assert.equal(cleanPlan.selectedPatches.length, privacyPatchIds.length);
-  assert.equal(cleanPlan.includeTheme, true);
-
-  const privOnlyPlan = resolveInstallPlan(ALL_PATCHES, { preset: "privacy-only" });
-  assert.equal(privOnlyPlan.includeTheme, false);
-  assert.equal(privOnlyPlan.selectedPatches.length, privacyPatchIds.length);
 
   const themeOnlyPlan = resolveInstallPlan(ALL_PATCHES, { preset: "theme-only" });
   assert.equal(themeOnlyPlan.includeTheme, true);
@@ -3800,15 +3722,15 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   assert.equal(customPlan.needsLayer3Warning, true);
   assert(!customPlan.selectedPatches.some((p) => p.id === "usage-rings"));
   assert(customPlan.selectedPatches.some((p) => p.id === "new-chat-layout"));
-  const casePlan = resolveInstallPlan(ALL_PATCHES, { preset: "Clean" });
-  assert.equal(casePlan.presetId, "clean");
+  const casePlan = resolveInstallPlan(ALL_PATCHES, { preset: "Chat-Lite" });
+  assert.equal(casePlan.presetId, "chat-lite");
   const strippedComposer = resolveInstallPlan(ALL_PATCHES, {
     packs: ["theme", "composer"],
     flags: new Set(["--official", "--no-usage-rings"]),
   });
   assert.deepEqual(strippedComposer.selectedPatches.map(({ id }) => id), ["usage-by-account"]);
   assert.equal(strippedComposer.needsLayer3Warning, false);
-  assert.throws(() => resolveInstallPlan(ALL_PATCHES, { preset: "clean", flags: new Set(["--theme-only"]) }), /--theme-only/);
+  assert.throws(() => resolveInstallPlan(ALL_PATCHES, { preset: "chat-lite", flags: new Set(["--theme-only"]) }), /--theme-only/);
   assert.throws(() => resolveInstallPlan(ALL_PATCHES, { packs: ["theme"], flags: new Set(["--theme-only"]) }), /--theme-only/);
 
   // Verify new-chat-layout preserves trailing permissions when usage-rings is NOT applied
@@ -3873,30 +3795,29 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   // 3) Verify macOS helper functions cross-platform (no Mac hardware required)
   const macPaths = macosCli.getMacosPaths("/Users/tester");
   assert.equal(macPaths.installDirectory, path.join("/Users/tester", "Applications", "T3 Code Enhancer.app"));
-  const macIsoEnv = macosCli.buildInfoPlistEnv({ EXISTING: "1", INVALID_OBJ: { nested: true } }, false, macPaths, { disableTelemetry: true });
-  assert.equal(macIsoEnv.T3CODE_TELEMETRY_ENABLED, "false");
-  assert.equal(macIsoEnv.T3CODE_OTEL_SDK_DISABLED, "true");
+  const macIsoEnv = macosCli.buildInfoPlistEnv({ EXISTING: "1", INVALID_OBJ: { nested: true } }, false, macPaths);
+  assert.equal(macIsoEnv.T3CODE_TELEMETRY_ENABLED, undefined);
   assert.equal(macIsoEnv.T3CODE_DISABLE_AUTO_UPDATE, "1");
   assert.equal(macIsoEnv.T3CODE_PORT, "3774");
   assert.equal(macIsoEnv.T3CODE_HOME, path.join(macPaths.profileDirectory, "t3-home"));
   assert.equal("INVALID_OBJ" in macIsoEnv, false);
   assert.equal(macosCli.envNeedsUpdate({ A: "1", B: "2" }, { B: "2", A: "1" }), false);
   assert.equal(macosCli.envNeedsUpdate({ A: "1" }, { A: "2" }), true);
-  const macSharedEnv = macosCli.buildInfoPlistEnv(macIsoEnv, true, macPaths, { disableTelemetry: false });
+  const macSharedEnv = macosCli.buildInfoPlistEnv(macIsoEnv, true, macPaths);
   assert.equal("T3CODE_HOME" in macSharedEnv, false);
   assert.equal("T3CODE_TELEMETRY_ENABLED" in macSharedEnv, false);
 
   const syntheticMain = 'const cfg = { current: "t3code-v2", legacy: "T3 Code (Alpha)" };';
   const patchedMain = macosCli.userDataPatch.apply(syntheticMain);
   assert(patchedMain.includes(macosCli.userDataPatch.marker));
-  const macParsed = macosCli.parseMacosArgs(["install", "--preset", "clean", "--shared-data", "/Applications/Custom.app"]);
+  const macParsed = macosCli.parseMacosArgs(["install", "--preset", "chat-lite", "--shared-data", "/Applications/Custom.app"]);
   assert.equal(macParsed.command, "install");
-  assert.equal(macParsed.preset, "clean");
+  assert.equal(macParsed.preset, "chat-lite");
   assert.equal(macParsed.input, "/Applications/Custom.app");
   assert.equal(macParsed.flags.has("--shared-data"), true);
-  const macosCleanPlan = resolveInstallPlan(ALL_PATCHES, { preset: "clean" });
-  assert.equal(macosCli.selectMacosPatches(macosCleanPlan, false).some((p) => p.id === "macos-user-data"), true);
-  assert.equal(macosCli.selectMacosPatches(macosCleanPlan, true).some((p) => p.id === "macos-user-data"), false);
+  const macosChatLitePlan = resolveInstallPlan(ALL_PATCHES, { preset: "chat-lite" });
+  assert.equal(macosCli.selectMacosPatches(macosChatLitePlan, false).some((p) => p.id === "macos-user-data"), true);
+  assert.equal(macosCli.selectMacosPatches(macosChatLitePlan, true).some((p) => p.id === "macos-user-data"), false);
 
   const macTmp = fs.mkdtempSync(path.join(os.tmpdir(), "t3e-mac-test-"));
   try {
@@ -4817,49 +4738,6 @@ function verifyFilesChangesExplorer(asar) {
   }
 }
 
-function verifyNoTelemetryDesktop(desktopAsar) {
-  const patch = noTelemetry.desktopPatch;
-  const main = findPatchTarget(desktopAsar, patch).content.toString("utf8");
-  const start = main.indexOf(`/* ${patch.marker} */`);
-  assert(start >= 0, "Missing no-telemetry-desktop marker in main.cjs");
-  assert(main.indexOf(`/* ${desktopTray.marker} */`) > start, "no-telemetry-desktop must coexist with desktop-tray in the same main.cjs");
-  const end = main.indexOf("})();", start) + "})();".length;
-  assert(end > start + 10, "Could not isolate the injected no-telemetry-desktop IIFE");
-  const snippet = main.slice(start, end);
-  const env = {};
-  const registrations = [];
-  let requires = 0;
-  const electron = {
-    app: { whenReady: () => ({ then(fn) { fn(); return { catch() {} }; } }) },
-    session: { defaultSession: { webRequest: { onBeforeRequest: (filter, handler) => registrations.push({ filter, handler }) } } },
-  };
-  const context = createContext({
-    process: { env },
-    require: (id) => {
-      assert.equal(id, "electron");
-      requires++;
-      return electron;
-    },
-  });
-  runInContext(snippet, context);
-  assert.equal(env.T3CODE_TELEMETRY_ENABLED, "false");
-  assert.equal(env.T3CODE_OTEL_SDK_DISABLED, "true");
-  assert.equal(registrations.length, 1, "onBeforeRequest must be registered exactly once");
-  const urls = [...registrations[0].filter.urls];
-  assert(urls.some((u) => u.includes("posthog.com")), "PostHog URL filter missing");
-  assert(urls.some((u) => u.includes("ingest.t3.codes")), "T3 Code PostHog ingest URL filter missing");
-  assert(urls.some((u) => u.includes("axiom.co")), "Axiom URL filter missing");
-  assert(urls.some((u) => u.includes("clerk-telemetry.com")), "Clerk telemetry URL filter missing");
-  assert(patch.legacyMarkers.includes("T3_NO_TELEMETRY_DESKTOP_V1"), "Legacy V1 desktop telemetry marker must stay recognized");
-  let verdict = null;
-  registrations[0].handler({ url: "https://us.i.posthog.com/e/" }, (result) => { verdict = result; });
-  assert.deepEqual({ ...verdict }, { cancel: true }, "Telemetry requests must be cancelled");
-  runInContext(snippet, context);
-  assert.equal(registrations.length, 1, "The IIFE must be idempotent");
-  assert.equal(requires, 1);
-  const standalone = patch.apply(`"use strict";\nconst x = 1;\n`);
-  assert(standalone.startsWith(`"use strict";`) && standalone.includes(patch.marker) && standalone.endsWith("const x = 1;\n"), "Standalone apply must keep the use-strict directive first");
-}
 
 // ---------------------------------------------------------------------------
 // Suite 17: synthetic v0.1.99 mutants of the pristine v0.1.12 archives.
@@ -5054,20 +4932,9 @@ function createServerMutant(baseAsar, outputPath) {
   add("package.json", bumpVersion);
   // Every patch target drifts to a new content hash, so no module can be recognised through originalHash.
   for (const key of new Set(patches.map(target))) add(key, addBanner);
-  const runtimeLayer = target(noTelemetry);
-  const workflow = target(noTelemetry.relayPatch);
-  const settings = target(noTelemetry.uiPatch);
   const threadRoute = target(usageRings);
-  add(runtimeLayer, (t) => {
-    // Up to 0.1.14 the layer reads `effect(AnalyticsService, make$NN)`; 0.1.15 ships minified `Mc(AnalyticsService,_7)`.
-    const analyticsMake = t.match(/=\s*[A-Za-z_$][\w$]*\(\s*AnalyticsService\s*,\s*([A-Za-z_$][\w$]*)\s*\)/)?.[1];
-    assert(analyticsMake, "Missing AnalyticsService factory binding for mutation");
-    const renamed = renameIdentifier(t, analyticsMake, "make$999");
-    return /\bBoolean\$1\b/.test(renamed) ? renameIdentifier(renamed, "Boolean$1", "BoolCfg$99") : renamed;
-  });
   // Same diagnostic in another chunk must not qualify without the FileDiff export.
-  add(settings, (t) => t + '\nexport const unrelatedDiagnostic = "FileDiff: EditContext is not attached";\n');
-  add(workflow, (t) => `${t}\n// t3code v${MUTANT_VERSION} content-hash drift\n`);
+  add(threadRoute, (t) => t + '\nexport const unrelatedDiagnostic = "FileDiff: EditContext is not attached";\n');
   add(threadRoute, (t) => {
     const fnNames = [...t.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]).filter((n) => n.length <= 3);
     const renameCandidates = [...new Set(fnNames)].slice(0, 2);
@@ -5143,15 +5010,12 @@ function createServerMutant(baseAsar, outputPath) {
   }
   const renames = [
     [resolveFileDiffKey(baseAsar), sibling(threadRoute, "changeViewer-MUT99999.js")],
-    [runtimeLayer, sibling(runtimeLayer, "runtimeLayer-MUT99999.mjs")],
-    [workflow, sibling(workflow, "config-MUT99999.mjs")],
-    [settings, sibling(settings, "SettingsPanels-MUT99999.js")],
   ];
   return { asar: writeMutatedAsar(baseAsar, outputPath, { edits, renames }), path: outputPath, patches, renames };
 }
 
 function createDesktopMutant(baseAsar, outputPath) {
-  const patches = applicablePatchesForArchive(baseAsar, [noTelemetry.desktopPatch, desktopTray]);
+  const patches = applicablePatchesForArchive(baseAsar, [desktopTray]);
   const edits = new Map([
     ["package.json", [bumpVersion]],
     [DESKTOP_MAIN_KEY, [
@@ -5224,28 +5088,8 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     const mutantInspected = inspectArchive(serverMutant.path);
     assertAutoAdapted(mutantInspected, serverMutant.patches.length, "server mutant");
     const byId = new Map(mutantInspected.modules.map((m) => [m.id, m]));
-    assert(byId.get("no-telemetry").key.endsWith("/runtimeLayer-MUT99999.mjs"), "runtimeLayer must be found through its semantic fingerprint after a hash rename");
-    assert(byId.get("no-telemetry-relay").key.endsWith("/config-MUT99999.mjs"));
-    assert(byId.get("no-telemetry-ui").key.endsWith("/SettingsPanels-MUT99999.js"));
     assert(/\/(?:ChatView|ThreadRouteView)-[\w-]+\.js$/.test(byId.get("usage-rings").key));
 
-    // Sibling helper inserted between AnalyticsService make$... declaration and effect(AnalyticsService, ...) must survive no-telemetry patching
-    const rtEntry = findPatchTarget(serverBaseline.asar, noTelemetry);
-    const rtOrig = rtEntry.content.toString("utf8");
-    const rtStatementMatch = rtOrig.match(/const\s+[A-Za-z_$][\w$]*\s*=\s*effect\(\s*AnalyticsService\s*,\s*[A-Za-z_$][\w$]*\s*\);/);
-    // Minified 0.1.15 keeps the layer as one declarator inside a comma chain, so siblings must be declarators too.
-    const rtEffectMatch = rtStatementMatch || rtOrig.match(/(?<=,)[A-Za-z_$][\w$]*=[A-Za-z_$][\w$]*\(AnalyticsService,[A-Za-z_$][\w$]*\)/);
-    assert(rtEffectMatch, "Missing AnalyticsService layer binding");
-    const rtWithSibling = rtOrig.slice(0, rtEffectMatch.index) +
-      (rtStatementMatch
-        ? "const t3SiblingKeepHelper = () => 42;\nfunction t3UseSiblingHelper() { return t3SiblingKeepHelper(); }\n"
-        : "t3SiblingKeepHelper=()=>42,t3UseSiblingHelper=()=>t3SiblingKeepHelper(),") +
-      rtOrig.slice(rtEffectMatch.index);
-    const rtPatchedWithSibling = noTelemetry.apply(rtWithSibling, createPatchContext(serverBaseline.asar, rtEntry, rtWithSibling));
-    assert(
-      rtPatchedWithSibling.includes("t3SiblingKeepHelper") && rtPatchedWithSibling.includes("t3UseSiblingHelper"),
-      "no-telemetry patch must only replace the make declaration and preserve sibling code before effect(AnalyticsService, ...)"
-    );
 
     const patchedServerPath = path.join(tmpRoot, "server-0.1.99.patched.asar");
     const serverReport = buildPatchedArchive(serverMutant.asar, adaptablePatches(serverMutant.patches), patchedServerPath);
@@ -5422,15 +5266,6 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
         "workspace-floating-panels must fail closed if v0.1.14 closePreviewPanel mini-player anchor changes"
       );
     }
-    const telemetryChunk = findUniqueEntry(patchedServer.asar, /\/runtimeLayer-MUT99999\.mjs$/, "mutated runtimeLayer").content.toString("utf8");
-    if (rtStatementMatch) {
-      assert(telemetryChunk.includes("const make$999 = gen$1(function* () {\n\t/* T3_NO_TELEMETRY_V1 */"), "Renamed AnalyticsService make$999 must be stubbed");
-      assert(telemetryChunk.includes("BoolCfg$99(\"T3CODE_TELEMETRY_ENABLED\").pipe(withDefault(false))"), "Renamed Boolean$1 config helper must keep the default-off telemetry flag");
-    } else {
-      // Minified hosts read the flag only inside the original factory, which the stub replaces outright.
-      assert(/make\$999=[\w$]+\(function\*\(\)\{\/\* T3_NO_TELEMETRY_V\d+ \*\/return AnalyticsService\.of\(\{record:/.test(telemetryChunk), "Renamed AnalyticsService factory must be stubbed");
-      assert.equal(telemetryChunk.split("AnalyticsService.of({record:").length - 1, 1, "The original analytics service must not survive beside the stub");
-    }
 
     // 17.1 Mutated v0.1.99 desktop archive (make$93 -> make$91).
     const desktopMutant = createDesktopMutant(desktopBaseline.asar, path.join(tmpRoot, "app-0.1.99.asar"));
@@ -5439,11 +5274,10 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     const desktopAdaptPatches = adaptablePatches(desktopMutant.patches);
     const desktopReport = buildPatchedArchive(desktopMutant.asar, desktopAdaptPatches, patchedDesktopPath);
     assert.deepEqual(desktopReport.map((r) => r.id), desktopAdaptPatches.map((p) => p.id));
-    assert(desktopReport.some((r) => r.id === "no-telemetry-desktop") && desktopReport.some((r) => r.id === "desktop-tray"));
+    assert.deepEqual(desktopReport.map((r) => r.id), ["desktop-tray"]);
     assert(desktopReport.every((r) => r.compat === "auto-adapted"));
     const patchedDesktop = inspectArchive(patchedDesktopPath, desktopMutant.patches);
     assert.equal(summarizeModuleStates(patchedDesktop.modules).allInstalled, true, "Patched v0.1.99 desktop must report allInstalled");
-    verifyNoTelemetryDesktop(patchedDesktop.asar);
     verifyDesktopTray(patchedDesktop.asar);
 
     // 17.2 A different-version backup must never be restored over a newer app version.
@@ -5478,8 +5312,8 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
       name: "rogue",
       marker: "T3_ROGUE_V1",
       legacyMarkers: [],
-      targetRegex: noTelemetry.desktopPatch.targetRegex,
-      targetSpec: noTelemetry.desktopPatch.targetSpec,
+      targetRegex: desktopTray.targetRegex,
+      targetSpec: desktopTray.targetSpec,
       originalHash: "0".repeat(64),
       apply(source, ctx) {
         const snippet = "/* T3_ROGUE_V1 */\nconst t3Rogue = FAKE_UNDECLARED_VAR_999();\n";
@@ -5492,9 +5326,9 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
 
     // 17.3 Fail closed when a semantic anchor disappears (spec no longer matches any chunk).
     const noAnchor = createDesktopVariant(desktopMutant.asar, path.join(tmpRoot, "app-no-anchor.asar"), (t) => replaceAllLiteral(t, "whenReady", "whenRdy"));
-    assert.throws(() => inspectArchive(noAnchor.path), /Could not uniquely identify no-telemetry-desktop/);
+    assert.throws(() => inspectArchive(noAnchor.path), /Could not uniquely identify desktop-tray/);
     const noAnchorOut = path.join(tmpRoot, "app-no-anchor.out.asar");
-    assert.throws(() => buildPatchedArchive(noAnchor.asar, noAnchor.patches, noAnchorOut), /Could not uniquely identify no-telemetry-desktop/);
+    assert.throws(() => buildPatchedArchive(noAnchor.asar, noAnchor.patches, noAnchorOut), /Could not uniquely identify desktop-tray/);
     assert(!fs.existsSync(noAnchorOut));
     assert.throws(() => resolvePristineBaseline(mismatchPaths(noAnchor.path, absent)), /语义锚点不兼容/);
 
@@ -5516,7 +5350,6 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assert.deepEqual(probeReport.failed, ["desktop-tray"]);
     const probed = new Map(probeReport.archives[0].patches.map((entry) => [entry.id, entry]));
     assert.match(probed.get("desktop-tray").error, /Could not find target snippet/);
-    assert.equal(probed.get("no-telemetry-desktop").status, "auto-adapted");
 
     // Every shipped patch must be able to follow a new T3 Code build (semantic targetSpec instead of a pinned hash).
     assert.deepEqual([...hashOnlyPatchIds], [], "These patches still pin one build hash (no targetSpec) and cannot auto-adapt to a new T3 Code version");
@@ -5557,7 +5390,7 @@ console.log("3.8. Unit testing versioned patch sets (T3 Code version detection -
       assert(fs.existsSync(path.join(set.runtimeDir, `${runtimeName}.mjs`)), `${version}: missing runtime ${runtimeName}.mjs`);
     }
     // The full current selection maps onto the frozen set in the frozen application order.
-    assert.deepEqual(patchSets.localizePatches(set, currentPatches, currentIds).map((patch) => patch.id), ids, `${version}: full selection must reproduce the frozen set`);
+    assert.deepEqual(patchSets.localizePatches(set, currentPatches, currentIds).map((patch) => patch.id), ids.filter((id) => !id.startsWith("no-telemetry")), `${version}: full selection must omit retired telemetry patches`);
     // A patch the user deselected stays deselected; unknown requests are dropped, never invented.
     const withoutRings = patchSets.localizePatches(set, currentPatches.filter((patch) => patch.id !== "usage-rings"), currentIds);
     assert(!withoutRings.some((patch) => patch.id === "usage-rings"), `${version}: a deselected patch must stay off`);
@@ -5771,17 +5604,14 @@ const siblingAppAsar = path.basename(source) === "server.asar"
 const isCombinedInput =
   baseline.asar.entries.some((e) => e.key.startsWith("apps/server/")) &&
   baseline.asar.entries.some((e) => e.key === "apps/desktop/dist-electron/main.cjs");
-// Cross-version architecture: 22 patches = 20 server + 2 desktop (no-telemetry-desktop in privacy, desktop-tray in workspace).
-const desktopPatches = [noTelemetry.desktopPatch, desktopTray];
-assert(noTelemetry.desktopPatch, "no-telemetry must export the desktopPatch");
-assert.equal(ALL_PATCHES.length, 22, "ALL_PATCHES must contain 20 server + 2 desktop patches");
-assert.deepEqual(ALL_PATCHES.filter((p) => p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).map((p) => p.id), ["no-telemetry-desktop", "desktop-tray"]);
-assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 20);
-assert.deepEqual(PACKS.find((p) => p.id === "privacy").patchIds, ["no-telemetry", "no-telemetry-relay", "no-telemetry-client", "no-telemetry-ui", "no-telemetry-desktop"]);
+const desktopPatches = [desktopTray];
+assert.equal(ALL_PATCHES.length, 17, "ALL_PATCHES must contain 16 server + 1 desktop patch");
+assert.deepEqual(ALL_PATCHES.filter((p) => p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).map((p) => p.id), ["desktop-tray"]);
+assert.equal(ALL_PATCHES.filter((p) => !p.targetRegex.test("apps/desktop/dist-electron/main.cjs")).length, 16);
 assert.equal(
   applicablePatchesForArchive(baseline.asar, ALL_PATCHES).length,
-  isCombinedInput ? 22 : 20,
-  isCombinedInput ? "Combined app.asar must receive all 22 patches" : "server.asar must receive exactly the 20 server patches"
+  isCombinedInput ? 17 : 16,
+  isCombinedInput ? "Combined app.asar must receive all 17 patches" : "server.asar must receive exactly the 16 server patches"
 );
 let desktopBaseline = isCombinedInput
   ? baseline
@@ -5807,7 +5637,7 @@ try {
   let verifiedDesktop = verified.entries.some((e) => desktopTray.targetRegex.test(e.key)) ? verified : null;
   if (desktopBaseline && tmpDesktopOut) {
     const desktopReport = buildPatchedArchive(desktopBaseline.asar, desktopPatches, tmpDesktopOut);
-    assert.deepEqual(desktopReport.map((r) => r.id), ["no-telemetry-desktop", "desktop-tray"]);
+    assert.deepEqual(desktopReport.map((r) => r.id), ["desktop-tray"]);
     report.push(...desktopReport);
     verifiedDesktop = readAsar(tmpDesktopOut);
     for (const p of desktopPatches) {
@@ -5827,8 +5657,8 @@ try {
   console.log("11. Verifying usage-rings effort ticks, model-to-effort flow, and live harness quota...");
   verifyUsageRingsUX(verified);
   console.log("   OK");
-  console.log("12. Verifying no-telemetry, modular packs, macOS adapter, and bug fixes...");
-  verifyNoTelemetryAndAdapters(verified, baseline.asar);
+  console.log("12. Verifying modular packs, macOS adapter, and bug fixes...");
+  verifyAdapters(verified, baseline.asar);
   console.log("   OK");
   console.log("12.5. Verifying T3 Code 0.1.14 semantic contracts & theme adapters...");
   verify014Contracts(verified);
@@ -5842,9 +5672,6 @@ try {
   console.log("15. Verifying desktop system tray hide-to-tray, restore, toggle, and quit...");
   assert(verifiedDesktop, "Missing desktop main.cjs target to verify desktop-tray");
   verifyDesktopTray(verifiedDesktop);
-  console.log("   OK");
-  console.log("15.5. Verifying no-telemetry-desktop env hardening and PostHog/Axiom request cancellation in a sandboxed Electron mock...");
-  verifyNoTelemetryDesktop(verifiedDesktop);
   console.log("   OK");
   console.log("16. Verifying files-changes-explorer tree normalization, search expand, and DOM structure...");
   verifyFilesChangesExplorer(verified);
@@ -5932,16 +5759,16 @@ function verifyReleaseZipCommit() {
 function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBaseline) {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "t3e-xplat-"));
   try {
-    // A. Compose macos-user-data + desktop-tray + no-telemetry-desktop on real 0.1.12 desktop main.cjs
+    // A. Compose macos-user-data + desktop-tray on real 0.1.12 desktop main.cjs
     const desktopHasServer = desktopBaseline.asar.entries.some((e) => e.key.startsWith("apps/server/"));
     const macDeskOut = path.join(tmpRoot, "mac-desktop-only.asar");
     const macDeskReport = buildPatchedArchive(
       desktopBaseline.asar,
-      [noTelemetry.desktopPatch, desktopTray, macosCli.userDataPatch],
+      [desktopTray, macosCli.userDataPatch],
       macDeskOut
     );
-    assert.deepEqual(macDeskReport.map((r) => r.id), ["no-telemetry-desktop", "desktop-tray", "macos-user-data"]);
-    const macDeskOnlyCheck = inspectArchive(macDeskOut, [noTelemetry.desktopPatch, desktopTray, macosCli.userDataPatch]);
+    assert.deepEqual(macDeskReport.map((r) => r.id), ["desktop-tray", "macos-user-data"]);
+    const macDeskOnlyCheck = inspectArchive(macDeskOut, [desktopTray, macosCli.userDataPatch]);
     assert.equal(summarizeModuleStates(macDeskOnlyCheck.modules).allInstalled, true);
     if (!desktopHasServer) {
       const macDeskInspected = macosCli.inspectMacosModules(macDeskOut, false);
@@ -5950,7 +5777,6 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
       assert.equal(macDeskInspected.summary.autoAdapted, getArchiveCompatibilityTier(macDeskOnlyCheck).tier === "auto-adapted");
     }
     const macDeskAsar = readAsar(macDeskOut);
-    verifyNoTelemetryDesktop(macDeskAsar);
     verifyDesktopTray(macDeskAsar);
 
     // B. Build synthetic combined Linux & macOS single-ASAR bundle (apps/server/* + apps/desktop/* inside app.asar)
@@ -5965,15 +5791,15 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     }
     const combinedRaw = readAsar(combinedRawPath);
 
-    // B1. Linux combined ASAR receives all 22 ALL_PATCHES (20 server + 2 desktop) + all 7 external runtime assets
+    // B1. Linux combined ASAR receives all 17 ALL_PATCHES (16 server + 1 desktop) + all 7 external runtime assets
     const linuxCombinedOut = path.join(tmpRoot, "linux-combined.asar");
     const linuxPatches = applicablePatchesForArchive(combinedRaw, ALL_PATCHES);
-    assert.equal(linuxPatches.length, 22, "Combined Linux app.asar must apply all 22 patches");
+    assert.equal(linuxPatches.length, 17, "Combined Linux app.asar must apply all 17 patches");
     buildPatchedArchive(combinedRaw, linuxPatches, linuxCombinedOut);
     const linuxVerified = readAsar(linuxCombinedOut);
     verifyRuntimeAssets(linuxVerified, ["timeline-ui", "inline-diff-ui", "usage-rings-ui", "usage-by-account-ui", "files-explorer-ui", "floating-panels-ui", "tab-bar-ui"]);
 
-    // B2. macOS combined ASAR receives all 20 macosCli.PATCHES (ALL_PATCHES + macos-user-data)
+    // B2. macOS combined ASAR receives all 18 macosCli.PATCHES (ALL_PATCHES + macos-user-data)
     const macCombinedOut = path.join(tmpRoot, "macos-combined.asar");
     const macPatches = applicablePatchesForArchive(combinedRaw, macosCli.PATCHES);
     assert.equal(macPatches.length, ALL_PATCHES.length + 1, "Combined macOS app.asar must apply every patch plus macos-user-data");
@@ -6009,7 +5835,7 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     const shrinkAppAsar = path.join(shrinkLinuxPaths.installDirectory, linuxCli.APP_ASAR);
     fs.copyFileSync(combinedBothOut, shrinkAppAsar);
     fs.copyFileSync(combinedRawPath, shrinkAppAsar + linuxCli.BACKUP_SUFFIX);
-    linuxCli.writeLauncherFiles(shrinkLinuxPaths.installDirectory, false, { disableTelemetry: false });
+    linuxCli.writeLauncherFiles(shrinkLinuxPaths.installDirectory, false);
     const origLogShrink = console.log;
     console.log = () => {};
     try {
@@ -6045,12 +5871,12 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
     fs.mkdirSync(path.join(linuxBadPaths.installDirectory, "squashfs-root", "resources"), { recursive: true });
     fs.copyFileSync(shrinkAppAsar, path.join(linuxBadPaths.installDirectory, linuxCli.APP_ASAR));
     fs.copyFileSync(combinedRawPath, path.join(linuxBadPaths.installDirectory, linuxCli.APP_ASAR) + linuxCli.BACKUP_SUFFIX);
-    linuxCli.writeLauncherFiles(linuxBadPaths.installDirectory, false, { disableTelemetry: false });
+    linuxCli.writeLauncherFiles(linuxBadPaths.installDirectory, false);
     const badSettingsPath = path.join(linuxBadPaths.profileDirectory, "t3-home", "userdata", "settings.json");
     fs.mkdirSync(badSettingsPath, { recursive: true }); // ENOTDIR trigger
     console.log = () => {};
     try {
-      assert.throws(() => linuxCli.install(null, { preset: "clean" }, linuxBadPaths), /ENOTDIR|EISDIR|illegal operation/);
+      assert.throws(() => linuxCli.install(null, { preset: "chat-lite" }, linuxBadPaths), /ENOTDIR|EISDIR|illegal operation/);
     } finally {
       console.log = linuxOrigLog2;
     }
@@ -6078,38 +5904,37 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
       // build subcommand dry-run check
       const { ENHANCER_VERSION, ENHANCER_TAG } = require("../lib/version.cjs");
       const buildTarget = path.join(tmpRoot, "cli-built.asar");
-      const buildJson = JSON.parse(execFileSync(process.execPath, [cliPath, "build", buildTarget, "--preset", "clean"], { env: isoEnv, encoding: "utf8" }));
+      const buildJson = JSON.parse(execFileSync(process.execPath, [cliPath, "build", buildTarget, "--preset", "chat-lite"], { env: isoEnv, encoding: "utf8" }));
       assert.equal(buildJson.enhancerVersion, ENHANCER_VERSION);
       assert.equal(buildJson.enhancerTag, ENHANCER_TAG);
-      assert.equal(buildJson.preset, "clean");
+      assert.equal(buildJson.preset, "chat-lite");
       // "verified" for the hashed baseline, "auto-adapted" for a newer host such as 0.1.15; never anything weaker.
       assert(["verified", "auto-adapted"].includes(buildJson.compatibility), `unexpected compatibility: ${buildJson.compatibility}`);
-      assert.equal(buildJson.modules.length, desktopHasServer ? 5 : 4);
+      assert.equal(buildJson.modules.length, 7);
       assert(fs.existsSync(buildTarget));
 
-      // install --preset clean (dual-ASAR + theme + backups) -> repair corrupt app.asar -> uninstall --purge-backup
+      // install --preset full (dual-ASAR + theme + backups) -> repair corrupt app.asar -> uninstall --purge-backup
       const origLocal = process.env.LOCALAPPDATA;
       const origT3Home = process.env.T3CODE_HOME;
-      const desktopPatches = [noTelemetry.desktopPatch, desktopTray];
+      const desktopPatches = [desktopTray];
       const origLog = console.log;
       try {
         process.env.LOCALAPPDATA = fakeLocalAppData;
         process.env.T3CODE_HOME = fakeT3Home;
         console.log = () => {};
 
-        cmdInstall(new Set(), null, { preset: "clean", assertClosed: () => {} });
+        cmdInstall(new Set(), null, { preset: "full", assertClosed: () => {} });
         assert.equal(digest(fs.readFileSync(winServer + ".before-t3code-enhancer")), origServerSha);
         assert.equal(digest(fs.readFileSync(winApp + ".before-t3code-enhancer")), origAppSha);
         assert(fs.existsSync(path.join(fakeT3Home, "userdata", "themes", "chatgpt-app.json")));
         assert.equal(inspectArchive(winServer).enhancerVersion, ENHANCER_VERSION);
-        const appCleanInspected = inspectArchive(winApp, desktopPatches);
-        assert.equal(appCleanInspected.enhancerVersion, ENHANCER_VERSION);
-        const appCleanModules = appCleanInspected.modules;
-        assert.equal(appCleanModules.find((m) => m.id === "no-telemetry-desktop").installed, true);
-        assert.equal(appCleanModules.find((m) => m.id === "desktop-tray").installed, false);
-        assert.equal(summarizeModuleStates(appCleanModules).allRecognized, true);
+        const appFullInspected = inspectArchive(winApp, desktopPatches);
+        assert.equal(appFullInspected.enhancerVersion, ENHANCER_VERSION);
+        const appFullModules = appFullInspected.modules;
+        assert.equal(appFullModules.find((m) => m.id === "desktop-tray").installed, true);
+        assert.equal(summarizeModuleStates(appFullModules).allRecognized, true);
 
-        // simulate corrupt app.asar + stale .tmp file -> repair recovers cleanly from backup while preserving clean preset
+        // simulate corrupt app.asar + stale .tmp file -> repair recovers cleanly from backup while preserving full preset
         const staleTmp = winApp + ".00000000-0000-0000-0000-000000000000.tmp";
         fs.writeFileSync(staleTmp, "stale");
         const serverBackup = winServer + ".before-t3code-enhancer";
@@ -6132,11 +5957,10 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
         cmdRepair(new Set(), null, { assertClosed: () => {} });
         assert(!fs.existsSync(staleTmp), "repair must clean up stale UUID .tmp staging files");
         const repairedAppModules = inspectArchive(winApp, desktopPatches).modules;
-        assert.equal(repairedAppModules.find((m) => m.id === "no-telemetry-desktop").installed, true);
-        assert.equal(repairedAppModules.find((m) => m.id === "desktop-tray").installed, false);
+        assert.equal(repairedAppModules.find((m) => m.id === "desktop-tray").installed, true);
 
         // Corrupt 1 byte inside an ASAR payload entry (header still valid, ERR_ASAR_INTEGRITY) -> repair still recovers from same-version backup
-        const corruptEntryRec = findPatchTarget(readAsar(winServer), noTelemetry);
+        const corruptEntryRec = findPatchTarget(readAsar(winServer), usageRings);
         const hdrLen = readAsar(winServer).archive.readUInt32LE(4) + 8;
         const absByteOffset = hdrLen + Number(corruptEntryRec.entry.offset) + 8;
         const winServerBytes = fs.readFileSync(winServer);
@@ -6144,7 +5968,7 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
         fs.writeFileSync(winServer, winServerBytes);
         cmdRepair(new Set(), null, { assertClosed: () => {} });
         assert.equal(
-          inspectArchive(winServer).modules.find((m) => m.id === "no-telemetry").installed,
+          inspectArchive(winServer).modules.find((m) => m.id === "usage-rings").installed,
           true,
           "repair must recover from same-version backup when target script fails integrity check"
         );
@@ -6175,15 +5999,15 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
         assert.equal(readSavedInstallPlan(path.join(fakeT3Home, "userdata")), null, "uninstall must clear persisted install plan");
 
         // Overwrite-upgrade regression:
-        // 1) Install custom plan (--packs theme,privacy,composer) -> persists .t3code-enhancer-plan.json
+        // 1) Install custom plan (--packs theme,composer) -> persists .t3code-enhancer-plan.json
         // 2) Simulate official T3 Code overwrite-upgrade (pristine server.asar & app.asar replace patched ones)
         // 3) Bare `repair` must restore the full saved plan (not degrade to theme-only)
         // 4) Simulate legacy patched archive (LEGACY_MARKERS) -> direct `install` upgrades cleanly from backup
         const userdataPath = path.join(fakeT3Home, "userdata");
-        cmdInstall(new Set(), null, { packs: ["theme", "privacy", "composer"], assertClosed: () => {} });
+        cmdInstall(new Set(), null, { packs: ["theme", "composer"], assertClosed: () => {} });
         const savedPlan = readSavedInstallPlan(userdataPath);
         assert(savedPlan && Array.isArray(savedPlan.packIds), "install must persist .t3code-enhancer-plan.json");
-        assert.deepEqual([...savedPlan.packIds].sort(), ["composer", "privacy", "theme"]);
+        assert.deepEqual([...savedPlan.packIds].sort(), ["composer", "theme"]);
         assert(fs.existsSync(getSavedPlanPath(userdataPath)));
         const savedPlanBytes = fs.readFileSync(getSavedPlanPath(userdataPath));
         cmdInstall(new Set(["--theme-only"]), null);
@@ -6196,10 +6020,8 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
         cmdRepair(new Set(), null, { assertClosed: () => {} });
         const afterOverwriteServer = inspectArchive(winServer).modules;
         const afterOverwriteApp = inspectArchive(winApp, desktopPatches).modules;
-        assert.equal(afterOverwriteServer.find((m) => m.id === "no-telemetry").installed, true, "Bare repair after native overwrite-upgrade must restore privacy");
         assert.equal(afterOverwriteServer.find((m) => m.id === "usage-rings").installed, true, "Bare repair after native overwrite-upgrade must restore composer");
         assert.equal(afterOverwriteServer.find((m) => m.id === "new-chat-layout").installed, false, "Bare repair must NOT add unselected workspace pack");
-        assert.equal(afterOverwriteApp.find((m) => m.id === "no-telemetry-desktop").installed, true, "Bare repair must restore desktop privacy patch");
         assert.equal(afterOverwriteApp.find((m) => m.id === "desktop-tray").installed, false, "Bare repair must keep unselected desktop-tray off");
         const settingsPath = path.join(userdataPath, "settings.json");
         const settingsBeforePatchRepair = fs.readFileSync(settingsPath);
@@ -6224,7 +6046,7 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
         );
         fs.copyFileSync(legacyServerPath, winServer);
         assert.equal(inspectArchive(winServer).modules.find((m) => m.id === "usage-rings").outdated, true, "Legacy marker must be classified as outdated");
-        cmdInstall(new Set(), null, { packs: ["theme", "privacy", "composer"], assertClosed: () => {} });
+        cmdInstall(new Set(), null, { packs: ["theme", "composer"], assertClosed: () => {} });
         assert.equal(inspectArchive(winServer).modules.find((m) => m.id === "usage-rings").installed, true, "Direct install over legacy patch must upgrade to latest marker cleanly");
         cmdUninstall(new Set(["--purge-backup"]), null, { assertClosed: () => {} });
         assert(!fs.existsSync(getSavedPlanPath(userdataPath)), "uninstall must delete .t3code-enhancer-plan.json");
@@ -6234,12 +6056,12 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
         const blockingSettings = path.join(userdataDir, "settings.json");
         fs.rmSync(blockingSettings, { recursive: true, force: true });
         fs.mkdirSync(blockingSettings, { recursive: true });
-        assert.throws(() => cmdInstall(new Set(), null, { preset: "clean", assertClosed: () => {} }), /EISDIR|ENOTDIR|illegal operation/);
+        assert.throws(() => cmdInstall(new Set(), null, { preset: "chat-lite", assertClosed: () => {} }), /EISDIR|ENOTDIR|illegal operation/);
         assert.equal(digest(fs.readFileSync(winServer)), origServerSha, "Theme EISDIR pre-commit failure must keep server.asar unchanged");
         assert.equal(digest(fs.readFileSync(winApp)), origAppSha, "Theme EISDIR pre-commit failure must keep app.asar unchanged");
         fs.rmSync(userdataDir, { recursive: true, force: true });
         fs.writeFileSync(userdataDir, "not-a-directory");
-        assert.throws(() => cmdInstall(new Set(), null, { preset: "clean", assertClosed: () => {} }), /ENOTDIR|EEXIST/);
+        assert.throws(() => cmdInstall(new Set(), null, { preset: "chat-lite", assertClosed: () => {} }), /ENOTDIR|EEXIST/);
         assert.equal(digest(fs.readFileSync(winServer)), origServerSha, "Theme ENOTDIR pre-commit failure must keep server.asar unchanged");
         assert.equal(digest(fs.readFileSync(winApp)), origAppSha, "Theme ENOTDIR pre-commit failure must keep app.asar unchanged");
         fs.rmSync(userdataDir, { recursive: true, force: true });
@@ -6266,9 +6088,9 @@ function verifyCrossPlatformArchivesAndTransactions(serverBaseline, desktopBasel
           // Explicit single-file --asar on server-only ASAR prints skipped desktop patches notice
           let singleAsarLog = "";
           console.log = (...args) => { singleAsarLog += args.join(" ") + "\n"; };
-          cmdInstall(new Set(), winServer, { preset: "privacy-only", assertClosed: () => {} });
+          cmdInstall(new Set(), winServer, { preset: "full", assertClosed: () => {} });
           console.log = () => {};
-          assert(singleAsarLog.includes("no-telemetry-desktop"), "Single-file --asar install must warn about skipped desktop patch");
+          assert(singleAsarLog.includes("desktop-tray"), "Single-file --asar install must warn about skipped desktop patch");
           cmdUninstall(new Set(["--purge-backup"]), winServer, { assertClosed: () => {} });
           assert.equal(digest(fs.readFileSync(winServer)), origServerSha);
         }

@@ -5,9 +5,11 @@
 # t3code-enhancer
 
 **让 T3 Code 更接近 ChatGPT 桌面版**<br/>
-更顺眼的整体界面 · 更干净的隐私去遥测 · 后台系统托盘 · 更顺手的对话与多浮窗工作区
+更顺眼的整体界面 · 后台系统托盘 · 更顺手的对话与多浮窗工作区
 
-<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.9-7c3aed?style=flat-square" alt="正式发行版 v0.2.9" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.18"><img src="https://img.shields.io/badge/T3_Code-0.1.17-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
+<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.9-7c3aed?style=flat-square" alt="正式发行版 v0.2.9" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.18"><img src="https://img.shields.io/badge/T3_Code-0.1.18-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
+
+**[v0.2.9 适配说明](docs/T3_CODE_0.1.18.md)** · 支持 T3 Code 0.1.18。遥测由官方设置控制，需要关闭时请在每台设备上选择「关闭」。
 
 **[⬇ 下载最新正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** · [实机演示](#实机演示) · [核心体验](#核心体验) · [快速开始](#快速开始) · [按需搭配](#按需搭配) · [AI 定制主题](#ai-一键安装与主题定制) · [文档导航](#文档导航)
 
@@ -82,16 +84,6 @@ T3 Code `0.1.15` 原版与增强版的前后对比。先看整体界面，展开
 
 </details>
 
-<details>
-<summary><strong>隐私状态说明</strong></summary>
-
-设置页直接说明增强版的遥测状态。[拦截范围与验证方式](docs/modules/privacy.md)
-
-<p align="center">
-  <a href="assets/showcase/privacy.gif"><img src="assets/showcase/privacy.gif" alt="原版与增强版设置页的数据说明对比" width="960" /></a>
-</p>
-
-</details>
 
 <details>
 <summary>录制环境与验收范围</summary>
@@ -113,7 +105,6 @@ T3 Code `0.1.15` 原版与增强版的前后对比。先看整体界面，展开
 | **ChatGPT App 双模主题与布局** | 明暗双模主题自动激活、浅灰侧栏与卡片化主画布、侧栏常驻搜索与独立「新聊天」、顺手的新建对话吸底布局 | [详情](docs/modules/theme.md) |
 | **全局视觉效果优化** | 按渲染尺寸分级的图标线宽（`1.35 / 1.5 / 1.55 / 1.65px`，对齐 Codex 有效笔画）、正文/代码/时间线排版与间距对齐、圆角表单与胶囊工具栏、文件预览/浏览器/终端与状态卡质感统一 | [详情](docs/modules/theme.md#设计规范) |
 | **右下角后台系统托盘** | 点 `×` 隐藏到托盘不中断长任务，单击立刻唤回，右键随时切换「直接退出」或彻底关闭 | [详情](docs/modules/desktop-tray.md) |
-| **全链路隐私与去遥测** | 关闭匿名上报、停止读取本机 Claude / Codex 账号文件，并在桌面端拦截遥测域名 | [说明](docs/modules/privacy.md) |
 | **输入框、模型与实时统计** | 圆形 `+` 菜单快速附加 7 类上下文、常驻权限、思考深度滑块（支持时可从 Ultra 拉到 `∞` 开启 Persistent）、独立的 Ultracode 开关、Standard / Fast / Ultrafast 速度档位、`5h/7d` 双环额度、机器负载三环与底栏估算速度 `≈ tok/s`、多账号时图标带官方首字母角标（如 `BA`） | [详情](docs/modules/usage-rings.md) |
 | **Usage 账号额度** | Limits 标签先显示各供应商的推荐账号摘要，再逐账号列出额度和重置时间，可展开原版视图使用重置券 | [详情](docs/modules/usage-by-account.md) |
 | **对话时间线与行内 Diff** | 同文件连续读写自动折叠去重，对话内点击直出红绿语法高亮 Diff，文件栏升级为三段变更视图 | [详情](docs/modules/timeline.md) |
@@ -142,14 +133,12 @@ chmod +x install.sh
 
 | 预设 | 适合谁 | 包含内容 |
 | --- | --- | --- |
-| `full`（默认） | 想要完整体验 | 主题 + 去遥测 + 输入框/额度 + 时间线/Diff + 布局/浮窗/托盘 |
-| `chat-lite` | 喜欢官方原本布局 | 主题 + 去遥测 + 输入框/额度 + 时间线/Diff |
-| `clean` | 只要颜值和隐私 | 主题 + 去遥测（零交互改动） |
-| `privacy-only` | 只要去遥测 | 100% 保留官方界面，仅关闭遥测 |
+| `full`（默认） | 想要完整体验 | 主题 + 输入框/额度 + 时间线/Diff + 布局/浮窗/托盘 |
+| `chat-lite` | 喜欢官方原本布局 | 主题 + 输入框/额度 + 时间线/Diff |
 | `theme-only` | 只想换个皮肤 | 仅安装外观主题，无需重启 T3 Code |
 
 ```bash
-node cli.cjs install --preset clean                   # 只要主题 + 去遥测
+node cli.cjs install --preset theme-only                   # 只要主题
 node cli.cjs install --preset full --no-desktop-tray  # 完整版，但不要托盘最小化
 node cli.cjs uninstall                                # 一键还原官方原版
 ```
@@ -158,7 +147,7 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 使用或二次定制前，先分清本工具的**两个部分**（作用与修改方式不同）：
 - **外观主题（[themes/chatgpt-app.json](themes/chatgpt-app.json)）**：只负责配色、字体、圆角、阴影等视觉样式。**不改客户端安装包、无需关闭 T3 Code**，另存为新主题文件后颜色和样式可以随便改、实时生效，且不影响后续升级。
-- **功能补丁（`lib/patches/` + `lib/runtime/`）**：负责去遥测、托盘、`+` 菜单与额度圈、时间线 Diff、多浮窗等功能增强，通过本地重打包 ASAR 生效。**安装或更新前需彻底退出 T3 Code（含托盘）**，官方客户端覆盖升级后需运行 `repair` 恢复；如需改功能逻辑会涉及补丁锚点与测试校验，复杂度高于改主题。
+- **功能补丁（`lib/patches/` + `lib/runtime/`）**：负责托盘、`+` 菜单与额度圈、时间线 Diff、多浮窗等功能增强，通过本地重打包 ASAR 生效。**安装或更新前需彻底退出 T3 Code（含托盘）**，官方客户端覆盖升级后需运行 `repair` 恢复；如需改功能逻辑会涉及补丁锚点与测试校验，复杂度高于改主题。
 
 你可以直接复制下面两段简短引导丢给自己的 AI：
 
@@ -186,7 +175,6 @@ node cli.cjs uninstall                                # 一键还原官方原版
 - **[安装与使用教程](#安装与使用教程)** — 分平台安装步骤、日常升级、修复与一键还原
 - **[功能详解](#模块文档)** — 各模块的功能行为、实现结构、升级锚点与测试映射
 - **[功能验收表](docs/MAINTAINER_WORKFLOW.md#验收记录索引)** — 按实际操作列出功能、验证依据和待验场景
-- **[隐私与安全说明](docs/modules/privacy.md)** — 修改范围边界、5 层去遥测明细、明文代码审计与备份机制
 - **[CLI 命令参考](#命令行选项)** — 全部子命令、选项参数与模块联动组
 - **[常见问题与排查](#常见问题)** — 按现象直给解法（托盘、统计口径、升级兼容）
 - **[设计规范](docs/modules/theme.md#设计规范)** — Codex 桌面版视觉基准、色阶/字号/间距/图标线宽与偏差登记
@@ -196,7 +184,7 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 ### 模块文档
 
-- 外观与隐私：[主题](docs/modules/theme.md) · [隐私和遥测](docs/modules/privacy.md)
+- 外观：[主题](docs/modules/theme.md)
 - 对话与文件：[输入框与统计](docs/modules/usage-rings.md) · [Usage 账号额度](docs/modules/usage-by-account.md) · [时间线](docs/modules/timeline.md) · [行内 Diff](docs/modules/inline-diff.md) · [文件侧栏](docs/modules/files-explorer.md)
 - 工作区与桌面：[侧栏搜索](docs/modules/sidebar-new-chat.md) · [新建对话](docs/modules/new-chat-layout.md) · [浮窗与标签页](docs/modules/floating-panels.md) · [系统托盘](docs/modules/desktop-tray.md)
 
@@ -217,7 +205,7 @@ node cli.cjs uninstall                                # 一键还原官方原版
 - **主版本（`x.0.0`）**：工具自身底层机制或 CLI/配置格式发生不兼容换代。
 - **预览版（`vMAJOR.MINOR.PATCH-<alpha|beta|preview|rc>.<N>`）**：仅在大改版转正前的公开试测阶段使用，验证收口后转正为正式版并更新 GitHub `Latest`；已公开的标签与发行包不原地覆写，入口下载链接固定指向 `/releases/latest`。
 - 工具版本号与所适配的官方 T3 Code 基线版本（`0.1.18`）相互独立。
-- **按 T3 Code 版本自动切换补丁集**：安装、修复和状态检查都会先读出归档里的 T3 Code 版本。当前基线 `0.1.18` 使用 `lib/patches`；`0.1.13` / `0.1.14` / `0.1.15` / `0.1.16` / `0.1.17` 各自使用当年适配并验证过的冻结补丁集（`lib/patchsets/<版本>/`，补丁、配套运行时和锚点解析成套保存，发布后不再修改），产物与当年发布的版本逐字节一致。`node cli.cjs status` 会显示检测到的版本和所用补丁集。不在这些版本里的 T3 Code（更新的版本、未适配的旧版本）只做跨版本自动适配尝试，门禁不过就中止，不会硬装；不支持 nightly。
+- **按 T3 Code 版本自动切换补丁集**：安装、修复和状态检查都会先读出归档里的 T3 Code 版本。当前基线 `0.1.18` 使用 `lib/patches`；`0.1.13` / `0.1.14` / `0.1.15` / `0.1.16` / `0.1.17` 各自使用当年适配并验证过的冻结补丁集（`lib/patchsets/<版本>/`，补丁、配套运行时和锚点解析成套保存，发布后不再修改），新安装方案会跳过已退役的遥测模块。`node cli.cjs status` 会显示检测到的版本和所用补丁集。不在这些版本里的 T3 Code（更新的版本、未适配的旧版本）只做跨版本自动适配尝试，门禁不过就中止，不会硬装；不支持 nightly。
 
 ## 安装与使用教程
 
@@ -233,17 +221,15 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 ### 选择安装方案
 
-安装时从下面 5 个方案里挑一个即可（不确定就直接回车选默认的 **`full`**）：
+安装时从下面 3 个方案里挑一个即可（不确定就直接回车选默认的 **`full`**）：
 
 | 编号 / 预设 | 名称 | 适合什么情况 |
 | --- | --- | --- |
-| `[1]` `full`（默认） | 完整强化版 | 一步到位：主题、去遥测、输入框/额度、时间线/Diff、工作区浮窗与后台托盘 |
-| `[2]` `chat-lite` | 轻量对话版 | 喜欢官方原本的分栏布局与关闭方式，只要主题、去遥测与对话增强 |
-| `[3]` `clean` | 主题 + 去遥测纯净版 | 不改任何交互逻辑，只要顺眼的外观主题 + 干净的隐私防护 |
-| `[4]` `privacy-only` | 纯去遥测版 | 100% 保持官方原版界面，只关闭遥测上报 |
-| `[5]` `theme-only` | 纯主题版 | 只换 ChatGPT App 风格皮肤，**无需关闭 T3 Code** |
+| `[1]` `full`（默认） | 完整强化版 | 一步到位：主题、输入框/额度、时间线/Diff、工作区浮窗与后台托盘 |
+| `[2]` `chat-lite` | 轻量对话版 | 喜欢官方原本的分栏布局与关闭方式，只要主题、与对话增强 |
+| `[3]` `theme-only` | 纯主题版 | 只换 ChatGPT App 风格皮肤，**无需关闭 T3 Code** |
 
-> 交互菜单还支持 `[6]` 自由多选模块，想逐项了解每个模块的变化请看 **[功能详解](#模块文档)**。
+> 交互菜单还支持 `[4]` 自由多选模块，想逐项了解每个模块的变化请看 **[功能详解](#模块文档)**。
 
 ### 按你的系统完成安装
 
@@ -344,7 +330,7 @@ node cli.cjs uninstall    # Windows 可以直接双击 uninstall.cmd
 | 旧版 AppImage 或 macOS 副本读不到安装方案 | 用 `repair --preset <id>` 或 `repair --packs <a,b,c>` 指定 |
 | 底栏 `tok/s` 怎么算，工具运行时为什么不归零 | 活跃输出的 Token 数除以活跃输出时长，不含首字等待和工具执行时间。工具停顿时保持当前均值 |
 | 统计卡的累计令牌或缓存命中率显示 `—` | 部分后端只上报上下文占用和上限，没有细分字段，工具不做估算 |
-| 提示 `--official` 样式可能不完整 | 它只装官方稳定层，增强组件会缺配套样式。建议只和 `theme-only` 或 `clean` 搭配 |
+| 提示 `--official` 样式可能不完整 | 它只装官方稳定层，增强组件会缺配套样式。建议只和 `theme-only` 搭配 |
 
 ### 命令行选项
 
@@ -357,7 +343,7 @@ node cli.cjs uninstall    # Windows 可以直接双击 uninstall.cmd
 | --- | --- | --- |
 | `--interactive` | `install` | 打开交互选择菜单 |
 | `--preset <id>` | `install` / `repair` / `build` | 见[安装方案](#选择安装方案)，与 `--packs` 互斥 |
-| `--packs <a,b,c>` | `install` / `repair` / `build` | 从 `theme`、`privacy`、`composer`、`chat`、`workspace` 中选择，与 `--preset`、`--theme-only` 互斥 |
+| `--packs <a,b,c>` | `install` / `repair` / `build` | 从 `theme`、`composer`、`chat`、`workspace` 中选择，与 `--preset`、`--theme-only` 互斥 |
 | `--official` | `install` / `repair` | 主题只装 Layer 1 官方稳定层 |
 | `--theme-only` | `install` / `repair` / `uninstall` | 仅操作主题 |
 | `--patch-only` | `install` / `repair` | 仅操作代码补丁。`repair` 沿用原模块和排除项，可用 `--preset` 或 `--packs` 改选 |
@@ -372,7 +358,6 @@ node cli.cjs uninstall    # Windows 可以直接双击 uninstall.cmd
 
 以下四组补丁联动，排除任一项就排除整组。其余补丁可以单独排除。
 
-- 隐私：`no-telemetry`、`no-telemetry-relay`、`no-telemetry-client`、`no-telemetry-ui`、`no-telemetry-desktop`
 - 时间线：`timeline-collapse`、`timeline-collapse-summary`
 - Diff：`inline-file-diff`、`inline-file-diff-side-reveal`
 - 浮窗：`workspace-floating-panels`、`workspace-floating-tab-bar`、`workspace-floating-preview-toolbar`、`workspace-floating-preview-responsive`、`workspace-floating-mini-player`、`workspace-floating-preview-surface`、`workspace-floating-preview-store`

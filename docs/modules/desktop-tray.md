@@ -50,7 +50,7 @@
 
 ### 3.3 macOS 独立数据目录
 
-`macos.cjs` 的 `macos-user-data` 补丁另在 `main.cjs` 注入独立 `userData` 目录（`t3code-enhancer-profile/electron`），让增强版 `.app` 与官方版并存。它与托盘模块同属桌面主进程补丁，安装顺序为：`no-telemetry-desktop` → `desktop-tray` → `macos-user-data`。
+`macos.cjs` 的 `macos-user-data` 补丁另在 `main.cjs` 注入独立 `userData` 目录（`t3code-enhancer-profile/electron`），让增强版 `.app` 与官方版并存。它与托盘模块同属桌面主进程补丁，安装顺序为：`desktop-tray` → `macos-user-data`。
 
 ## 4. 关键设计约束
 
@@ -73,7 +73,6 @@
 | 测试 | 覆盖 |
 | --- | --- |
 | Suite 15 `verifyDesktopTray` | 关闭隐藏、托盘还原、开关持久化、退出清理 |
-| Suite 15.5 | 与去遥测桌面补丁共存、`"use strict"` 位置、幂等 |
 | Suite 4 | Marker、targetSpec、构建产物 |
 | Suite 18 | Windows 双档事务回滚时桌面补丁的完整性 |
 
