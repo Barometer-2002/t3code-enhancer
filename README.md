@@ -7,7 +7,7 @@
 **让 T3 Code 更接近 ChatGPT 桌面版**<br/>
 更顺眼的整体界面 · 更干净的隐私去遥测 · 后台系统托盘 · 更顺手的对话与多浮窗工作区
 
-<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.8-7c3aed?style=flat-square" alt="正式发行版 v0.2.8" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.17"><img src="https://img.shields.io/badge/T3_Code-0.1.17-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
+<p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.9-7c3aed?style=flat-square" alt="正式发行版 v0.2.9" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.18"><img src="https://img.shields.io/badge/T3_Code-0.1.17-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
 
 **[⬇ 下载最新正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** · [实机演示](#实机演示) · [核心体验](#核心体验) · [快速开始](#快速开始) · [按需搭配](#按需搭配) · [AI 定制主题](#ai-一键安装与主题定制) · [文档导航](#文档导航)
 
@@ -210,14 +210,14 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 ## 版本号规范与客户端适配规则
 
-本项目遵循语义化版本（SemVer 2.0.0），由 [lib/version.cjs](lib/version.cjs) 与 [package.json](package.json) 统一管理。当前源码版本为 **`v0.2.8`**，执行 `node cli.cjs --version` 可查看本地版本。
+本项目遵循语义化版本（SemVer 2.0.0），由 [lib/version.cjs](lib/version.cjs) 与 [package.json](package.json) 统一管理。当前源码版本为 **`v0.2.9`**，执行 `node cli.cjs --version` 可查看本地版本。
 
 - **小版本（`0.x.y`，如 `v0.2.1`）**：包含自身缺陷修复、样式/跨主题调整、文档修订，以及**对 T3 Code 客户端的常规小版本适配**（仅刷新基线哈希与少量定位锚点，不改模块架构与补丁集）。
 - **中版本（`0.x.0`，如 `v0.2.0`、`v0.3.0`）**：新增或重构功能模块（`PACKS` / `PRESETS` 变化）、重构外置运行时，或适配导致多补丁重写、不再兼容上一代架构的 T3 Code 大改版。
 - **主版本（`x.0.0`）**：工具自身底层机制或 CLI/配置格式发生不兼容换代。
 - **预览版（`vMAJOR.MINOR.PATCH-<alpha|beta|preview|rc>.<N>`）**：仅在大改版转正前的公开试测阶段使用，验证收口后转正为正式版并更新 GitHub `Latest`；已公开的标签与发行包不原地覆写，入口下载链接固定指向 `/releases/latest`。
-- 工具版本号与所适配的官方 T3 Code 基线版本（`0.1.17`）相互独立。
-- **按 T3 Code 版本自动切换补丁集**：安装、修复和状态检查都会先读出归档里的 T3 Code 版本。当前基线 `0.1.17` 使用 `lib/patches`；`0.1.13` / `0.1.14` / `0.1.15` / `0.1.16` 各自使用当年适配并验证过的冻结补丁集（`lib/patchsets/<版本>/`，补丁、配套运行时和锚点解析成套保存，发布后不再修改），产物与当年发布的版本逐字节一致。`node cli.cjs status` 会显示检测到的版本和所用补丁集。不在这些版本里的 T3 Code（更新的版本、未适配的旧版本）只做跨版本自动适配尝试，门禁不过就中止，不会硬装；不支持 nightly。
+- 工具版本号与所适配的官方 T3 Code 基线版本（`0.1.18`）相互独立。
+- **按 T3 Code 版本自动切换补丁集**：安装、修复和状态检查都会先读出归档里的 T3 Code 版本。当前基线 `0.1.18` 使用 `lib/patches`；`0.1.13` / `0.1.14` / `0.1.15` / `0.1.16` / `0.1.17` 各自使用当年适配并验证过的冻结补丁集（`lib/patchsets/<版本>/`，补丁、配套运行时和锚点解析成套保存，发布后不再修改），产物与当年发布的版本逐字节一致。`node cli.cjs status` 会显示检测到的版本和所用补丁集。不在这些版本里的 T3 Code（更新的版本、未适配的旧版本）只做跨版本自动适配尝试，门禁不过就中止，不会硬装；不支持 nightly。
 
 ## 安装与使用教程
 
@@ -263,11 +263,11 @@ node cli.cjs uninstall                                # 一键还原官方原版
 
 ##### 方式 A：官方 AppImage（推荐，独立运行不影响官方版）
 
-1. 准备好官方 [T3 Code 0.1.17 AppImage](https://github.com/pingdotgg/t3code/releases/tag/v0.1.17)。
+1. 准备好官方 [T3 Code 0.1.18 AppImage](https://github.com/pingdotgg/t3code/releases/tag/v0.1.18)。
 2. 在解压目录运行：
    ```bash
    chmod +x install.sh
-   ./install.sh install --appimage ~/Downloads/T3-Code-0.1.17-x86_64.AppImage
+   ./install.sh install --appimage ~/Downloads/T3-Code-0.1.18-x86_64.AppImage
    ```
 3. 通过生成的快捷脚本启动增强版：
    ```bash

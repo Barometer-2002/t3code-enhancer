@@ -10,10 +10,10 @@
 2. **同文件折叠**：连续读/写同一文件时，把重复条目折叠为单行摘要，汇总行号/增删统计；外层计数去重。
 3. **整轮改动汇总**：最终回复下方展示该轮 Git 检查点的文件数、增删和逐文件跳转。
 
-- 主补丁：`lib/patches/timeline-collapse.cjs`（Marker `T3_TIMELINE_CASCADE_V13`）
+- 主补丁：`lib/patches/timeline-collapse.cjs`（Marker `T3_TIMELINE_CASCADE_V14`）
 - 摘要补丁：`timeline-collapse-summary`（Marker `T3_TIMELINE_SUMMARY_V5`）
 - 运行时：`lib/runtime/timeline-ui.mjs`
-- 目标：`ReadOnlyThreadTimeline-*.js`（主）、`session-logic-*.js`（摘要）
+- 目标：`ReadOnlyThreadTimeline-*.js`（主）、`PierreEntryIcon-*.js`（摘要）
 - 归属 Pack：`chat` / 联动组 `TIMELINE`
 
 ## 2. 用户可见行为
@@ -74,6 +74,7 @@
 - 摘要补丁：`session-logic` 中的路径键数组、`extractFn`、`We` 计数函数、`V` 工具输入提取器、`Be` 读取详情提取器。
 - 新增/改名路径字段时，必须同时更新摘要补丁的 `T3_PATH_KEYS` 与运行时 `t3NormFilePath`。
 - 0.1.17：聊天 Markdown 出现第二个同形导出，`resolveRelPath` 的谓词要再加 ``startsWith(`//`)`` 才唯一；行声明尾部多出无初值的声明符。
+- 0.1.18：闭包被编译器外提，补丁先还原再匹配；行投影函数由 HTML 渲染与 MCP App 锚点所在的函数定位；摘要补丁的目标改为 `PierreEntryIcon-*.js`。
 
 ## 6. 测试映射
 

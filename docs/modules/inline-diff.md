@@ -6,8 +6,8 @@
 
 `inline-diff` 让用户不必离开对话就能看到文件改动：点击时间线里的文件编辑条目，就地展开红绿行内 Diff；点击文件名可跳到右侧 Diff 栏并定位到同一文件。0.1.17 起上游已移除「部分请求较慢」弹窗，原静默慢请求补丁随之退役。
 
-- 主补丁：`lib/patches/inline-file-diff.cjs`（Marker `T3_INLINE_FILE_DIFF_V16`）
-- 侧栏定位：`inline-file-diff-side-reveal`（Marker `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V8`）
+- 主补丁：`lib/patches/inline-file-diff.cjs`（Marker `T3_INLINE_FILE_DIFF_V17`）
+- 侧栏定位：`inline-file-diff-side-reveal`（Marker `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V9`）
 - 运行时：`lib/runtime/inline-diff-ui.mjs`
 - 归属 Pack：`chat` / 联动组 `DIFF`
 
@@ -68,6 +68,7 @@
 - 静默：`runtime` 指纹（`pullRequests.`、`subscribe`、`slow-rpc-ack-requests`）+ 过滤函数结构。
 - 新版若把 unified diff 字段改名（`diffStr` / `oldStr` / `newStr`），必须同步运行时解析与测试。
 - 0.1.17：`DiffPanel` 选区之前多出一个同形查询，「检查点尾部」锚点必须选后面紧跟 keep-last 缓存的那个，并位于选区之后（否则 `t3GitMode` 先读后声明，面板直接崩）。计数格式化器变成组件局部名，桥接前要确认是模块级绑定，取不到就传 `void 0`，运行时退回 `Intl.NumberFormat`。
+- 0.1.18：组件局部的计数格式化器与一个无关的模块级导入重名，只检查“是否模块级绑定”会误判，还要确认声明本身在格式化数字。行标签改为内联的 `label:`。
 
 ## 6. 测试映射
 

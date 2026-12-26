@@ -15,8 +15,8 @@
 | 层 | 补丁 ID | 目标文件 | 处理 |
 | --- | --- | --- | --- |
 | 服务端核心 | `no-telemetry` | `apps/server/dist/runtimeLayer-*.mjs` | `getTelemetryIdentity` 返回空 ID；`getServerOwners` 返回 `[]`；`T3CODE_TELEMETRY_ENABLED` 默认 `false`；`AnalyticsService` 的 `make$NN` 改为空操作；旧版 `readProviderLogins` 返回 `{}` |
-| 服务端 Relay | `no-telemetry-relay` | `apps/server/dist/WorkflowStore-*.mjs` | `isRelayTracingEnabled` 固定返回 `false` |
-| 前端 Client | `no-telemetry-client` | `apps/server/dist/client/assets/utils-*.js` | 找到同时含 `X-Axiom-Dataset` / `tracesToken` 的导出函数，替换为提前返回的空操作 |
+| 服务端 Relay | `no-telemetry-relay` | `apps/server/dist/config-*.mjs` | `resolveTelemetryStatus` 固定返回关闭且锁定，Relay 追踪随之关闭 |
+| 前端 Client | `no-telemetry-client` | `apps/server/dist/client/assets/ownerWindow-*.js` | 找到同时含 `X-Axiom-Dataset` / `tracesToken` 的导出函数，替换为提前返回的空操作 |
 | 前端设置 UI | `no-telemetry-ui` | `apps/server/dist/client/assets/SettingsPanels-*.js` | 把隐私说明替换为“遥测、跨工具账号读取与链路追踪已由 t3code-enhancer 彻底禁用”，中英自适应 |
 | 桌面主进程 | `no-telemetry-desktop` | `apps/desktop/dist-electron/main.cjs` | 启动写入 `T3CODE_TELEMETRY_ENABLED=false` / `T3CODE_OTEL_SDK_DISABLED=true`；`session.defaultSession.webRequest.onBeforeRequest` 取消 4 组遥测域名 |
 
@@ -40,8 +40,9 @@
 ## 5. 升级锚点
 
 - 核心锚点：`getTelemetryIdentity`、`getServerOwners`、`T3CODE_TELEMETRY_ENABLED`、`effect(AnalyticsService, ...)`、`withDefault`、`void_$N`。
-- Relay 锚点：`isRelayTracingEnabled` 唯一声明。
-- Client 锚点：同时含 `X-Axiom-Dataset` 与 `tracesToken` 的唯一函数。
+- Relay 锚点：`config-*.mjs` 中的 `isRelayTracingEnabled` 与 `resolveTelemetryStatus` 唯一声明。
+- Client 锚点：同时含 `X-Axiom-Dataset` 与 `tracesToken` 的唯一函数，0.1.18 起位于 `ownerWindow-*.js`。
+- 0.1.18：官方加入遥测分档开关。空实现补齐新接口的全部成员，档位锁定为关闭，设置页里的官方开关因此不可改。
 - UI 锚点：`How we handle your data, including the anonymous usage data T3 Code collects.` 模板。
 - 桌面锚点：`DESKTOP_MAIN` 语义指纹（`main.cjs` + Electron 主进程特征）。
 - 每个补丁都有 `originalHash` / `knownHashes` / `targetSpec`；新版失配时 fail-closed，不允许“跳过遥测补丁继续构建”。

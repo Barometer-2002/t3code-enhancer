@@ -14,9 +14,10 @@
 
 ## 升级锚点
 
-- `lib/patches/usage-by-account.cjs` 在 0.1.17 的 `usagePagePreferences-*.js` 中定位 `selectedEnvironmentIds`、`hiddenProviders` 和 `presentationsWithProvidersAtom` 所在组件。只替换它调用原版 Limits 列表的组件引用，沿用过滤后的 `presentations` 和宿主时钟 `now`。
-- Marker 为 `T3_USAGE_BY_ACCOUNT_V2`，识别旧版 `T3_USAGE_BY_ACCOUNT_V1`。外置运行时 `usage-by-account-ui.mjs` 复用宿主的账号显示名和供应商色。原版列表作为折叠区子组件继续使用同一份 props。
+- `lib/patches/usage-by-account.cjs` 在 0.1.18 的 `usagePagePreferences-*.js` 中定位 `selectedEnvironmentIds`、`hiddenProviders` 和 `presentationsWithProvidersAtom` 所在组件。只替换它调用原版 Limits 列表的组件引用，沿用过滤后的 `presentations` 和宿主时钟 `now`。
+- Marker 为 `T3_USAGE_BY_ACCOUNT_V3`，识别旧版 `T3_USAGE_BY_ACCOUNT_V1`。外置运行时 `usage-by-account-ui.mjs` 复用宿主的账号显示名和供应商色。原版列表作为折叠区子组件继续使用同一份 props。
 - 同组使用同一个主色，依次采用启用实例的第一个有效自定义色、宿主 `usageProviders` 色、定稿备用色。前景、背景、边框和警示色使用宿主主题变量。窄窗时摘要改为单列，账号名移到两个额度窗口上方。
+- 0.1.18：账号显示名函数不再由本页导入，补丁从 `ownerWindow-*.js` 补一条导入。
 
 ## 验收记录
 

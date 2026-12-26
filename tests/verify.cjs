@@ -8,7 +8,7 @@ const { runInNewContext, createContext, runInContext } = require("node:vm");
 
 const { readAsar, readEntryBuffer, findUniqueEntry, getAsarAppVersion, writePatchedAsar, validateScriptSyntax, digest } = require("../lib/asar.cjs");
 const { verifyInjectedScope, findPatchTarget, createPatchContext, resolveRelativeKey } = require("../lib/resolver.cjs");
-const { collectTopLevelBindings, findUndeclaredIdentifiers, findEnclosingFunction, tokenize, parseImports } = require("../lib/js-ast.cjs");
+const { collectTopLevelBindings, findUndeclaredIdentifiers, findEnclosingFunction, tokenize, parseImports, inlineOutlinedClosures } = require("../lib/js-ast.cjs");
 const { ALL_PATCHES, selectPatches, applicablePatchesForArchive, inspectArchive, summarizeModuleStates, resolvePristineBaseline, buildPatchedArchive, getLinuxAsarCandidates, getAsarPaths, getArchiveTargetPaths, isLinuxAppRunning, parseCliArgs, buildDelegatedArgs, isThemeOnlySelection, shouldDelegateToLinux, shouldDelegateToMacos, isMacosBundleAsarPath, resolveCanonicalPath, assertSafeAsarTargets, runAsarTransaction, matchesSelectedPatches, getArchiveCompatibilityTier, cmdInstall, cmdRepair, cmdUninstall } = require("../cli.cjs");
 const { PACKS, PRESETS, resolveInstallPlan, parsePlatformArgs } = require("../lib/packs.cjs");
 const { withInstallDirectoryLock } = require("../lib/install-state.cjs");
@@ -1305,6 +1305,10 @@ function verifyInlineEditDetail(asar) {
   // Regression (0.1.17): the host formatter became a component-local, and the module-scope name resolved to the Vite preload helper.
   const bridgeFormat = code.match(/createInlineDiffRuntime\(\{[\s\S]*?\bformatCompact:\s*(void 0|[\w$]+)\s*,/)?.[1];
   assert(bridgeFormat, "Missing formatCompact in the inline diff bridge");
+  // 0.1.18: a component-local formatter shared its minified name with an imported text helper, which blanked the timeline when called.
+  if (bridgeFormat !== "void 0") {
+    assert.match(require("../lib/js-ast.cjs").indexTopLevelDecls(code).get(bridgeFormat) || "", /Intl\.NumberFormat|\.toFixed\(/, "formatCompact must be a real module-level number formatter");
+  }
   if (bridgeFormat !== "void 0") {
     const preloadAlias = [...code.matchAll(/import\{([^}]*)\}from"\.\/preload-helper-[\w-]+\.js"/g)]
       .flatMap((m) => m[1].split(",").map((part) => part.trim().split(/\s+as\s+/).pop()));
@@ -3720,6 +3724,12 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
     telemetrySandbox[make] = (genFn) => ({ run: () => runGen(genFn) });
   }
   for (const [, name] of service.matchAll(/:\s*(void_[\w$]*)/g)) telemetrySandbox[name] = undefined;
+  // 0.1.18: the tier status is a stream over a host Ref; stand in for both host helpers.
+  const statusStream = service.match(/statusChanges:([\w$]+)\(yield\*([\w$]+)\(/);
+  if (statusStream) {
+    telemetrySandbox[statusStream[1]] = (ref) => ({ stream: ref });
+    telemetrySandbox[statusStream[2]] = (value) => ({ *[Symbol.iterator]() { return { value }; } });
+  }
   const names = [identity, owners, service].map((d) => d.match(/^[\w$]+/)[0]);
   runInNewContext(
     `${[identity, owners, service].map((d) => `var ${d};`).join("\n")}\nglobalThis.result = [${names.join(",")}];`,
@@ -3732,10 +3742,23 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   assert(!run(svc.record("any.event", {})), "record must be a no-op");
   run(svc.flush);
   run(svc.recordOwners([], "server"));
+  if (statusStream) {
+    assert.equal(run(svc.status).effectiveTier, "off", "telemetry status must stay off");
+    assert.equal(run(svc.status).lockedBy, "environment", "the settings page must show the tier as locked");
+    assert.equal(svc.statusChanges.stream.value.effectiveTier, "off");
+    assert.equal(run(svc.setTier({ tier: "full" })).effectiveTier, "off", "changing the tier must not re-enable telemetry");
+    assert.equal(run(svc.recordError({})), false);
+    run(svc.watchOwners([], "client"));
+  }
 
   // Relay tracing disabled
   const mer = findPatchTarget(verifiedAsar, noTelemetry.relayPatch).content.toString("utf8");
-  assert.match(mer, /isRelayTracingEnabled\s*=\s*\/\* T3_NO_TELEMETRY_RELAY_V2 \*\/ \(\) => false/);
+  // 0.1.18: relay tracing, product events and the settings page all read one resolver.
+  const resolver = mer.match(/function resolveTelemetryStatus\(e\)\{\/\* T3_NO_TELEMETRY_RELAY_V\d+ \*\/return\{[^}]+\}\}/)?.[0];
+  assert(resolver, "resolveTelemetryStatus must be pinned to off");
+  const resolved = runInNewContext(`(${resolver})`)({ env: { T3CODE_TELEMETRY_ENABLED: "true", T3CODE_TELEMETRY_TIER: "full" }, configuredTier: "full" });
+  assert.equal(resolved.effectiveTier, "off");
+  assert.equal(resolved.lockedBy, "environment");
 
   // Client Axiom exporter disabled
   const utils = findPatchTarget(verifiedAsar, noTelemetry.clientPatch).content.toString("utf8");
@@ -3790,7 +3813,7 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
 
   // Verify new-chat-layout preserves trailing permissions when usage-rings is NOT applied
   const chatEntry = findPatchTarget(baselineAsar, newChatLayout);
-  const baselineChat = chatEntry.content.toString("utf8");
+  const baselineChat = patchInput(newChatLayout, chatEntry.content.toString("utf8"));
   const layoutWithoutComposer = newChatLayout.apply(baselineChat, createPatchContext(baselineAsar, chatEntry, baselineChat));
   assert.match(layoutWithoutComposer, /trailing:\(0,[\w$]+\.jsx\)\([\w$]+,\{environmentId:/, "new-chat-layout must preserve trailing permissions when usage-rings is omitted");
 
@@ -3825,7 +3848,7 @@ function verifyNoTelemetryAndAdapters(verifiedAsar, baselineAsar) {
   assert(!new RegExp(`:\\s*${clearIconUse[1]}\\b`).test(sbSnippet), `sidebar-new-chat must not shadow clearIcon (${clearIconUse[1]}) with a local destructured binding`);
   const newChatIconUse = sbSnippet.match(/\(0,\s*[A-Za-z_$][\w$]*\.jsx\)\(([A-Za-z_$][\w$]*),\s*\{\s*className:\s*"t3e-new-chat-icon"/);
   assert(newChatIconUse, "Could not locate newChatIcon usage in patched sidebar-new-chat");
-  const baselineMainJs = findPatchTarget(baselineAsar, sidebarNewChat).content.toString("utf8");
+  const baselineMainJs = patchInput(sidebarNewChat, findPatchTarget(baselineAsar, sidebarNewChat).content.toString("utf8"));
   const origNewChatBtn = baselineMainJs.match(/label:[A-Za-z_$][\w$]*,tooltip:[A-Za-z_$][\w$]*,disabled:[A-Za-z_$][\w$]*,onClick:[A-Za-z_$][\w$]*,children:([A-Za-z_$][\w$]*)/);
   if (origNewChatBtn) {
     // Minified one-letter names are reused across components: take the definition nearest before the button.
@@ -4157,7 +4180,7 @@ function verifyDesktopTray(desktopAsar) {
         },
       },
     };
-    runInNewContext(runtimeCode + "\nObject.assign(globalThis, { T3TrayState, t3ReadCloseToTray, t3RegisterTrayHooks, t3EnsureTray, t3RefreshTrayMenu, t3ShouldHideToTrayOnClose, t3HideWindowToTray, t3BeginTrayQuit, t3DisposeTray });", sandbox);
+    runInNewContext(runtimeCode + "\nObject.assign(globalThis, { T3TrayState, t3ReadCloseToTray, t3RegisterTrayHooks, t3EnsureTray, t3RefreshTrayMenu, t3ShouldHideToTrayOnClose, t3HideWindowToTray, t3BeginTrayQuit, t3DisposeTray, t3OwnsTray, t3NativeTrayBaseline, t3SyncNativeTray });", sandbox);
 
     const mockWin = {
       isDestroyed: () => destroyed,
@@ -4176,6 +4199,15 @@ function verifyDesktopTray(desktopAsar) {
       quitApp: () => { sandbox.t3BeginTrayQuit(); sandbox.t3DisposeTray(); quitCount++; },
     });
 
+    // 0.1.18 ships its own Labs tray. The host must keep its close flow, yield the icon to ours and mirror its toggle.
+    if (mainCode.includes("desktopState.closeToTray")) {
+      assert.match(mainCode, /if \(t3ShouldHideToTrayOnClose\(window\)\) return true;\s*return yield\* [\w$]+\(desktopState\.closeToTray\);/, "The host close flow must ask the enhancer first");
+      assert.match(mainCode, /environment\.platform !== "linux"\) \{\s*t3HideWindowToTray\(window\);/, "The host close handler must hide through the enhancer");
+      assert.match(mainCode, /tray !== null \|\| environment\.platform === "darwin" \|\| t3OwnsTray\(\)\) return;/, "The host must not create a second tray icon");
+      assert.match(mainCode, /\(t3NativeTrayBaseline\(/, "The saved Labs value must seed the baseline");
+      assert.match(mainCode, /function\* \(enabled\) \{\s*t3SyncNativeTray\(enabled\);/, "The Labs toggle must reach the enhancer");
+    }
+
     // Window close before Tray exists must NOT preventDefault
     assert.equal(sandbox.t3ShouldHideToTrayOnClose(mockWin), false);
 
@@ -4187,6 +4219,21 @@ function verifyDesktopTray(desktopAsar) {
     assert.equal(tray.menu[1].label, "隐藏到托盘");
     assert.equal(tray.menu[1].enabled, true);
     assert.equal(tray.menu[3].label, "关闭窗口时最小化到托盘");
+    assert.equal(tray.menu[3].checked, true);
+
+    // Native Labs toggle: one icon only, the saved value changes nothing, repeated saves keep the menu choice, a real change is followed
+    assert.equal(sandbox.t3OwnsTray(), true);
+    assert.equal(createdTrays.length, 1, "The native tray service must not add a second icon");
+    sandbox.t3NativeTrayBaseline(false);
+    sandbox.t3SyncNativeTray(false);
+    assert.equal(sandbox.T3TrayState.closeToTray, true, "Saving unrelated settings must not override the tray menu");
+    sandbox.t3SyncNativeTray(true);
+    sandbox.t3SyncNativeTray(false);
+    assert.equal(sandbox.T3TrayState.closeToTray, false, "Turning the Labs toggle off must stop hiding on close");
+    assert.equal(sandbox.t3ReadCloseToTray(tmpDir), false);
+    assert.equal(tray.menu[3].checked, false);
+    sandbox.t3SyncNativeTray(true);
+    assert.equal(sandbox.t3ReadCloseToTray(tmpDir), true);
     assert.equal(tray.menu[3].checked, true);
 
     // Clicking X with closeToTray=true prevents close & hides window
@@ -4933,6 +4980,11 @@ function scanIdentifier(text, name, replacement) {
   return { text: out + text.slice(pos), count };
 }
 
+// What the engine hands to a patch: hosts from 0.1.18 on are restored from the compiler's outlined closures first.
+function patchInput(patch, text) {
+  return patch.restoreClosures ? inlineOutlinedClosures(text) : text;
+}
+
 function renameIdentifier(text, from, to) {
   assert.equal(scanIdentifier(text, to).count, 0, `Mutation target ${to} must not already exist`);
   const result = scanIdentifier(text, from, to);
@@ -5092,7 +5144,7 @@ function createServerMutant(baseAsar, outputPath) {
   const renames = [
     [resolveFileDiffKey(baseAsar), sibling(threadRoute, "changeViewer-MUT99999.js")],
     [runtimeLayer, sibling(runtimeLayer, "runtimeLayer-MUT99999.mjs")],
-    [workflow, sibling(workflow, "WorkflowStore-MUT99999.mjs")],
+    [workflow, sibling(workflow, "config-MUT99999.mjs")],
     [settings, sibling(settings, "SettingsPanels-MUT99999.js")],
   ];
   return { asar: writeMutatedAsar(baseAsar, outputPath, { edits, renames }), path: outputPath, patches, renames };
@@ -5128,7 +5180,7 @@ function assertAutoAdapted(inspected, expectedCount, label) {
     const patch = ALL_PATCHES.find((p) => p.id === id);
     try {
       const entry = findPatchTarget(inspected.asar, patch);
-      const text = entry.content.toString("utf8");
+      const text = patchInput(patch, entry.content.toString("utf8"));
       const ctx = createPatchContext(inspected.asar, entry, text);
       const next = ctx.getInjectedImports().join("") + patch.apply(text, ctx);
       validateScriptSyntax(Buffer.from(next, "utf8"), entry.key, id);
@@ -5173,7 +5225,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
     assertAutoAdapted(mutantInspected, serverMutant.patches.length, "server mutant");
     const byId = new Map(mutantInspected.modules.map((m) => [m.id, m]));
     assert(byId.get("no-telemetry").key.endsWith("/runtimeLayer-MUT99999.mjs"), "runtimeLayer must be found through its semantic fingerprint after a hash rename");
-    assert(byId.get("no-telemetry-relay").key.endsWith("/WorkflowStore-MUT99999.mjs"));
+    assert(byId.get("no-telemetry-relay").key.endsWith("/config-MUT99999.mjs"));
     assert(byId.get("no-telemetry-ui").key.endsWith("/SettingsPanels-MUT99999.js"));
     assert(/\/(?:ChatView|ThreadRouteView)-[\w-]+\.js$/.test(byId.get("usage-rings").key));
 
@@ -5285,7 +5337,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
 
     // Unresolvable dependency in ThreadRouteView must fail explicitly instead of silently emitting broken bridge bindings
     const trEntry = findPatchTarget(serverBaseline.asar, usageRings);
-    const trText = trEntry.content.toString("utf8");
+    const trText = patchInput(usageRings, trEntry.content.toString("utf8"));
     const compiledMessages = trText.includes("$_tree:");
     const brokenImportSrc = compiledMessages
       ? trText.replaceAll("openOnHover:", "unusedHoverProp:")
@@ -5301,7 +5353,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
       const legacyVolatilePrefixes = ["issuePresentation-", "button-", "rotate-ccw-", "useSettings-", "UsageAccessDialog-", "queries-", "diffRendering-"];
       // Rolldown re-splits shared chunks every release (0.1.17 no longer ships most of the names above), so also rename
       // whichever shared chunks the host entry really imports. Patch-target chunks and the Rolldown runtime stay put.
-      const patchTargetChunk = /^(?:main|rolldown-runtime|ChatView|ReadOnlyThreadTimeline|session-logic|DiffPanel|FilePreviewPanel|RightPanelTabs|PreviewPanel|ThreadPreviewMiniPlayer|ServerBrowserSurface|ServerUpdateAction|SettingsPanels|utils|runtimeLayer|WorkflowStore|ChatMarkdown|FileDiff|utilsSpec)$/;
+      const patchTargetChunk = /^(?:main|rolldown-runtime|ChatView|ReadOnlyThreadTimeline|session-logic|DiffPanel|FilePreviewPanel|RightPanelTabs|PreviewPanel|ThreadPreviewMiniPlayer|ServerBrowserSurface|ServerUpdateAction|SettingsPanels|utils|ownerWindow|PierreEntryIcon|runtimeLayer|config|WorkflowStore|ChatMarkdown|FileDiff|utilsSpec)$/;
       const importedChunkPrefixes = [...new Set([...trText.matchAll(/from"\.\/(.+?)-[\w-]{8}\.js"/g)].map((m) => m[1]))].filter((name) => !patchTargetChunk.test(name));
       const volatilePrefixes = [...new Set([...legacyVolatilePrefixes, ...importedChunkPrefixes.map((name) => name + "-")])];
       const renamedMap = new Map();
@@ -5349,7 +5401,7 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
       newChatLayout.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
       workspaceFloatingPanels.apply(renamedTrText, createPatchContext(renamedAsar, renamedTrEntry, renamedTrText));
       const tlEntry = findPatchTarget(serverBaseline.asar, timelineCollapse);
-      const renamedTlText = rewriteSpecifiers(tlEntry.content.toString("utf8"));
+      const renamedTlText = rewriteSpecifiers(patchInput(timelineCollapse, tlEntry.content.toString("utf8")));
       timelineCollapse.apply(renamedTlText, createPatchContext(renamedAsar, { ...tlEntry, content: Buffer.from(renamedTlText, "utf8") }, renamedTlText));
 
       // Identifiers containing `$` must be escaped before compiling dynamic RegExp patterns in usage-rings.
@@ -5361,7 +5413,9 @@ function verifyCrossVersionMutation(serverBaseline, desktopBaseline) {
       assert(dollarPatched.includes(`paceLabels: ${paceId}$1,`), "usage-rings must handle `$` inside resolved identifiers");
 
       // Closing right panel preview mini-player guard must fail closed rather than silently skipping when anchor breaks.
-      const brokenCloseSrc = trText.replace("browserAutoShowFloatingPreview", "browserAutoShowFloatingPreviewBroken");
+      const brokenCloseSrc = trText.replace("browserAutoShowFloatingPreview", "browserAutoShowFloatingPreviewBroken")
+        .replace(/(\?\.kind===`preview`&&[\w$]+\.resourceId===[\w$]+&&[\w$]+\([\w$]+\.document\)),/, "$1,void 0,");
+      assert.notEqual(brokenCloseSrc, trText, "Expected the panel close anchor in the chat bundle");
       assert.throws(
         () => workspaceFloatingPanels.apply(brokenCloseSrc, createPatchContext(serverBaseline.asar, trEntry, brokenCloseSrc)),
         /Missing|Could not|Expected/,
@@ -5649,6 +5703,37 @@ function verifyUsageByAccount() {
     .selectedPatches.map(({ id }) => id), ["usage-rings"]);
 }
 verifyUsageByAccount();
+console.log("   OK");
+
+console.log("3.10. Unit testing outlined closure restoration...");
+{
+  const restored = (code) => inlineOutlinedClosures(code);
+  const evaluate = (code) => {
+    const sandbox = {};
+    runInNewContext(code, sandbox);
+    return JSON.stringify(sandbox.out);
+  };
+  const cases = {
+    "plain capture": "function use(a,b){let c=mk(a,b);return c(3)}function mk(e,t){return n=>e+t*n}globalThis.out=use(1,2);",
+    "inner name collides with a captured value": "function use(e,t){let n=mk(t,e);return n(5)}function mk(e,t){return n=>{let r=e-n;return[r,t]}}globalThis.out=use(1,9);",
+    "object shorthand": "function use(a){let c=mk(a);return c()}function mk(e){return()=>({e,x:{e}})}globalThis.out=use(4);",
+    "module name shadowed at the call site": "function h(x){return x+100}function use(h2,h){let c=mk(h2);return[c(),h]}function mk(e){return()=>h(e)}globalThis.out=use(1,2);",
+    "nested loops without braces": "function use(a){let c=mk(a);return c()}function mk(e){return()=>{let t=0;for(let n of e)for(let r of n)if(r>1)t+=r;else t-=r;return t}}globalThis.out=use([[1,2],[3]]);",
+    "keyword used as a property": "function use(a){let c=mk(a);return c()}function mk(e){return()=>[e.catch,e.for,{class:e.of}]}globalThis.out=use({catch:1,for:2,of:3});",
+  };
+  for (const [label, code] of Object.entries(cases)) {
+    const next = restored(code);
+    assert.notEqual(next, code, `${label}: the factory must be restored`);
+    assert(!/=mk\(/.test(next), `${label}: no call to the factory may remain`);
+    assert.equal(evaluate(next), evaluate(code), `${label}: behaviour must stay identical`);
+    assert.equal(restored(next), next, `${label}: restoring twice must change nothing`);
+  }
+  // Left alone: nothing outlined, or a factory that is shared and so cannot be moved.
+  for (const code of [
+    "function use(a){let c=()=>a+1;return c()}globalThis.out=use(1);",
+    "function use(a){let c=mk(a),d=mk(a+1);return[c(),d()]}function mk(e){return()=>e}globalThis.out=use(1);",
+  ]) assert.equal(restored(code), code, "sources without a single-use outlined closure must pass through unchanged");
+}
 console.log("   OK");
 
 const cliArgs = process.argv.slice(2);

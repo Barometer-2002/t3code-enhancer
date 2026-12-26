@@ -115,7 +115,7 @@ T3 Code 前端由 Rolldown + React Compiler 构建，混淆名（如 `Cs`、`ve`
 | 命令 | 覆盖范围 | 典型耗时 | 使用时机 |
 | --- | --- | --- | --- |
 | `npm run test:unit` | 纯逻辑单测（Suite 1 ~ 3.7，无需安装 T3 Code） | `< 1s` | 改纯算法/CLI 解析/主题校验时快速迭代 |
-| `npm test` | 真实 `0.1.17` 双端全量构建 + 22 补丁/7 外置运行时 + 全部 UI/交互/安全/去遥测/托盘校验（Suite 1 ~ 16） | `~30s` | **每次改动后的默认必跑门禁** |
+| `npm test` | 真实 `0.1.18` 双端全量构建 + 22 补丁/7 外置运行时 + 全部 UI/交互/安全/去遥测/托盘校验（Suite 1 ~ 16） | `~30s` | **每次改动后的默认必跑门禁** |
 | `npm run test:full` | 追加 Suite 17（v0.1.99 跨版本变异压测）与 Suite 18（Linux/macOS 合并单档 + Windows 双端事务回滚矩阵，已采用 `createSlimAsar` 精简真实内容夹具） | `~5min` | 改 `engine`/`resolver`/`asar`/跨端安装事务，或发版打 ZIP 前必跑 |
 
 ### 提交前自检 Checklist

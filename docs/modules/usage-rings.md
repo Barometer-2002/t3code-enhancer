@@ -8,7 +8,7 @@
 
 Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-account.md) 补丁提供。
 
-- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V51`，保留 V1–V50 识别）
+- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V52`，保留 V1–V50 识别）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ChatView-*.js`
 - 归属 Pack：`composer`
@@ -129,6 +129,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 - 跨 chunk 依赖：`utils`、`entities`、`queries`、`runtime`、`useSettings`、`useNowMinute`、`UsageLimits`、`timestampFormat`、`popover`、`rightPanelStore`、`pullRequests` 等。
 - 失效时优先修语义谓词与 `targetSpec.includes`，不要改回硬编码导出别名。
 - 0.1.17：`usage` 对象不再带 `providers`（改从模型选择对象取）；`worstHostPressure` 消失（可选，运行时回落 `pressure.cpu`）；附件按钮的 `canAttach` 变成 `X&&!editorState.freezesEditor` 复合条件（加括号后再传）；Pace 标签表可能是逗号链里的 `,X={ahead:`，而不是独立的 `var` 声明。
+- 0.1.18：Tooltip 根组件的回调被外提，统一用 `host-queries.cjs` 的 `isTooltipRoot` 识别；额度不可用文案函数改收文案表，由补丁包装后传给运行时。
 
 ## 6. 测试映射
 

@@ -6,7 +6,7 @@
 
 把 T3 Code 关闭主窗口的行为改为“隐藏到系统托盘”，让长任务、终端、本地服务继续运行；通过托盘菜单随时唤回、切换关闭行为或彻底退出。
 
-- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V4`）
+- 补丁：`lib/patches/desktop-tray.cjs`（Marker `T3_DESKTOP_TRAY_V5`）
 - 目标：`apps/desktop/dist-electron/main.cjs`（`DESKTOP_MAIN` 语义指纹）
 - 归属 Pack：`workspace`（可用 `--no-desktop-tray` 单项排除）
 
@@ -66,6 +66,7 @@
 - 关键锚点：`backendReadyRef`、`rendererHistory.register`、`window.on("close")`、`window.on("closed")`、`DesktopWindow.of({ createMain:`、`setApplicationMenu`、`before-quit`、`onBeforeQuitForUpdate`、`state.quitting`、`stopAllPoolInstances`。
 - 新版若把窗口生命周期迁移到新的 helper/Effect 层，必须更新锚点并保留“所有退出路径都销毁托盘”的不变量。
 - 0.1.17：i18n 条件存储 `getWritableConditionStore` 改名为 `getConditionStore`（两种都识别，都没有才回落默认语言）；托盘关闭路径的退出锚点接受 `const shutdown = requestDesktopShutdownAndWait();` 与旧的 `yield*` 两种写法。
+- 0.1.18：官方在 Labs 里加入「Keep running in tray」。增强器沿用官方的关闭流程（系统注销、Linux 托盘检查），托盘图标始终只有增强器这一个，增强器托盘建不起来时才交还给官方。官方开关的值真的变化时同步到「关闭窗口时最小化到托盘」；保存其他设置不会覆盖托盘菜单里的选择。锚点：`shouldHideOnClose`、`desktopState.closeToTray`、`applyEnabled`、`keepRunningInTray`、`desktop.tray.configure`。
 
 ## 6. 测试映射
 
