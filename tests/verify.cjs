@@ -918,9 +918,13 @@ function verifyCrossPlatformCliUnit() {
     fs.writeFileSync(sharedTxSettings, JSON.stringify({ zoom: 2 }));
     sharedTx.rollback();
     assert.deepEqual(JSON.parse(fs.readFileSync(sharedTxSettings, "utf8")), { zoom: 2 }, "Rollback before commit must not touch settings");
-    const sharedTx2 = prepareThemeTransaction(sharedTxDir, { createSettingsIfMissing: true });
+    const sharedTx2 = prepareThemeTransaction(sharedTxDir, { createSettingsIfMissing: true, disableTelemetry: true });
     fs.writeFileSync(sharedTxSettings, JSON.stringify({ zoom: 3 }));
     assert.equal(sharedTx2.commit().activated, true);
+    const installedSettings = JSON.parse(fs.readFileSync(sharedTxSettings, "utf8"));
+    assert.equal(installedSettings.telemetryTier, "off");
+    assert.ok(Number.isFinite(Date.parse(installedSettings.telemetryTierUpdatedAt)));
+    assert.equal(installedSettings.zoom, 3);
     sharedTx2.rollback();
     assert.deepEqual(JSON.parse(fs.readFileSync(sharedTxSettings, "utf8")), { zoom: 3 }, "Rollback must restore settings as of commit, not as of prepare");
 

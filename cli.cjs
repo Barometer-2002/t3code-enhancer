@@ -346,7 +346,7 @@ function cmdInstall(flags, asarOverride, planOptions = {}) {
 
   console.log(`[方案] ${plan.presetId} | 模块: ${plan.packIds.join(", ")}`);
   const themeTx = plan.includeTheme
-    ? prepareThemeTransaction(undefined, { officialOnly: plan.officialOnly, createSettingsIfMissing: true })
+    ? prepareThemeTransaction(undefined, { officialOnly: plan.officialOnly, createSettingsIfMissing: true, disableTelemetry: !plan.themeOnly })
     : null;
   const planTx = prepareSavedPlanTransaction(undefined, plan, plan.selectedPatches);
 
@@ -444,7 +444,7 @@ function cmdRepair(flags, asarOverride, planOptions = {}) {
   console.log(`[方案] ${plan.presetId} | 模块: ${plan.packIds.join(", ")}`);
   console.log("[修复] 正在清理残留临时文件并检查主题与 ASAR 完整性...");
   const themeTx = plan.includeTheme
-    ? prepareThemeTransaction(undefined, { officialOnly: plan.officialOnly, createSettingsIfMissing: true })
+    ? prepareThemeTransaction(undefined, { officialOnly: plan.officialOnly, createSettingsIfMissing: true, disableTelemetry: !plan.themeOnly })
     : null;
   const planTx = prepareSavedPlanTransaction(undefined, plan, plan.selectedPatches);
   let themeRes = null;

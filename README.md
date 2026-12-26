@@ -9,7 +9,7 @@
 
 <p align="center"><a href="https://github.com/Barometer-2002/t3code-enhancer/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.9-7c3aed?style=flat-square" alt="正式发行版 v0.2.9" /></a> <a href="https://github.com/pingdotgg/t3code/releases/tag/v0.1.18"><img src="https://img.shields.io/badge/T3_Code-0.1.18-0ea5e9?style=flat-square" alt="T3 Code" /></a> <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?style=flat-square" alt="Node.js" /></a> <a href="#核心体验"><img src="https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square" alt="Zero Deps" /></a> <a href="#平台支持"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS*-64748b?style=flat-square" alt="Platforms" /></a> <a href="#说明与许可"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a></p>
 
-**[v0.2.9 适配说明](docs/T3_CODE_0.1.18.md)** · 支持 T3 Code 0.1.18。遥测由官方设置控制，需要关闭时请在每台设备上选择「关闭」。
+**[v0.2.9 适配说明](docs/T3_CODE_0.1.18.md)** · 支持 T3 Code 0.1.18。安装或修复 full、chat-lite 时自动关闭官方遥测，之后可在设置中更改。
 
 **[⬇ 下载最新正式版](https://github.com/Barometer-2002/t3code-enhancer/releases/latest)** · [实机演示](#实机演示) · [核心体验](#核心体验) · [快速开始](#快速开始) · [按需搭配](#按需搭配) · [AI 定制主题](#ai-一键安装与主题定制) · [文档导航](#文档导航)
 
