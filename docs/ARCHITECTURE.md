@@ -90,7 +90,7 @@ flowchart TD
 | 5 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V53` | `usage-rings-ui.mjs` |
 | 6 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V10` | — |
 | 7 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_NEW_CHAT_LAYOUT_V17` | — |
-| 8 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V21` | `files-explorer-ui.mjs` |
+| 8 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V22` | `files-explorer-ui.mjs` |
 | 9 | `workspace-floating-panels` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ChatView-*.js` | `T3_WORKSPACE_FLOATING_PANELS_V38` | `floating-panels-ui.mjs` |
 | 10 | `workspace-floating-tab-bar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/RightPanelTabs-*.js` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `tab-bar-ui.mjs` |
 | 11 | `workspace-floating-preview-toolbar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PreviewPanel-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | — |

@@ -4666,6 +4666,36 @@ function verifyFilesChangesExplorer(asar) {
     comparisonEffects.splice(0).forEach(effect => effect());
     assert.deepEqual(renderedCalls, canRender ? [true] : [], "Only supported rich previews should change the native render setting");
   }
+  // A query refresh remounts the diff with the scroll reset to the top.
+  branchSources = [{ kind: "working-tree", files: [{ path: "src/branch.ts", changeType: "change" }] }];
+  patchResult = { data: { diff: "fixture-patch" } };
+  parsedFile = { type: "change", hunks: [{}] };
+  rowOf("branch.ts").props.children[1].props.onClick();
+  const revealContent = branchRuntime.T3FilePreviewContent({
+    filePanel: { environmentId: "env", threadRef, relativePath: "src/branch.ts", revealRequestId: opened.length },
+    preview: nativePreview,
+  });
+  const { onPostRender } = collectNodes(revealContent.type(revealContent.props)).find(node => node.type === HostFileDiff).props.options;
+  const viewport = { scrollTop: 0, getBoundingClientRect: () => ({ top: 50 }) };
+  const diffContainer = {
+    closest: () => viewport,
+    shadowRoot: { querySelector: () => ({ getBoundingClientRect: () => ({ top: 168 - viewport.scrollTop }) }) },
+  };
+  const remountDiff = () => {
+    onPostRender(diffContainer, null, "unmount");
+    viewport.scrollTop = 0;
+    onPostRender(diffContainer, null, "mount");
+  };
+  onPostRender(diffContainer, null, "mount");
+  assert.equal(viewport.scrollTop, 118, "The badge must reveal the first changed line");
+  remountDiff();
+  assert.equal(viewport.scrollTop, 118, "A refreshed diff must reveal the first changed line again");
+  viewport.scrollTop = 400;
+  onPostRender(diffContainer, null, "update");
+  assert.equal(viewport.scrollTop, 400, "An update must not move the user's scroll position");
+  remountDiff();
+  remountDiff();
+  assert.equal(viewport.scrollTop, 400, "Refreshes must restore the user's scroll position");
   comparisonEffects.length = 0;
   assert.equal(treeScans, 1);
   assert.equal(typeof expandAllSyncRef.current, "function", "T3FilesChangesLayout must register expandAllSyncRef callback");
