@@ -131,6 +131,16 @@ const l2 = theme.css.indexOf("/* === LAYER 2:");
 const l3 = theme.css.indexOf("/* === LAYER 3:");
 assert(l1 >= 0 && l2 > l1 && l3 > l2, "Theme CSS must maintain strict LAYER 1 -> LAYER 2 -> LAYER 3 separation");
 const officialTheme = extractOfficialTheme(theme);
+assert.match(
+  officialTheme.css,
+  /\.chat-markdown-codeblock\s*\{(?:[^{}]*;)?\s*overflow:\s*clip\s*;/,
+  "Code blocks must clip rounded corners without creating a scroll container for the sticky header"
+);
+assert.match(
+  officialTheme.css,
+  /\[data-user-message-bubble\]\s+\.chat-markdown-codeblock-header\s*\{\s*top:\s*0;\s*\}/,
+  "Code block headers inside scrollable user bubbles must stick to the top of the bubble"
+);
 for (const forbidden of ["[data-work-entry-id]", "[data-tool-group-scroll]", "[data-right-panel-", "[data-changed-files-", "[data-testid=", ".t3e-"]) {
   assert(!officialTheme.css.includes(forbidden), `Layer 1 official theme must not contain non-official selector: ${forbidden}`);
 }
