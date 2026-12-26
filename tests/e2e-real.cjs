@@ -594,7 +594,22 @@ async function checkWorkspace(evaluate, page, project) {
       chips.some((chip) => chip.textContent.includes('Codex') && tag(chip) === 'CO');
   })()`));
   await capture("harness-account-tags", { dismissBanner: false });
-  console.log("Multi-account host icon badges passed");
+  // Both fixture accounts offer the same model. Check the account, not just the model label.
+  const otherBadge = accountTags.trigger === "CO" ? "BA" : "CO";
+  for (const badge of [otherBadge, accountTags.trigger]) {
+    await click('.t3e-harness-chip[aria-pressed="false"]');
+    await until("model list for account " + badge, () => evaluate(`
+      document.querySelector('.t3e-harness-chip[aria-pressed="true"] ${hostBadge}')?.textContent === ${JSON.stringify(badge)} &&
+      document.querySelector('.t3e-model-row[aria-pressed="false"]:not(:disabled)')?.textContent.includes('GPT-5.5-Codex')
+    `));
+    await click('.t3e-model-row[aria-pressed="false"]:not(:disabled)');
+    await until("selected account " + badge + " in composer", () => evaluate(`
+      document.querySelector('.t3e-model-trigger ${hostBadge}')?.textContent === ${JSON.stringify(badge)} &&
+      !!document.querySelector('.t3e-effort-switch-btn')
+    `));
+    if (badge === otherBadge) await click('.t3e-effort-switch-btn');
+  }
+  console.log("Multi-account host icon badges and model selection round trip passed");
   await key("Escape", "Escape", 27);
   await click('.t3e-plus-btn');
   await until("attachment search input", () => exists('.t3e-plus-panel input'));

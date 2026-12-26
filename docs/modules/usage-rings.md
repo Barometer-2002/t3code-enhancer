@@ -8,7 +8,7 @@
 
 Usage 页 Limits 标签的账号总览由独立的 [usage-by-account](usage-by-account.md) 补丁提供。
 
-- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V52`，保留 V1–V50 识别）
+- 补丁：`lib/patches/usage-rings.cjs`（Marker `T3_USAGE_RINGS_V53`，保留 V1–V52 识别）
 - 运行时：`lib/runtime/usage-rings-ui.mjs`（零 `import`）
 - 目标 chunk：`apps/server/dist/client/assets/ChatView-*.js`
 - 归属 Pack：`composer`
@@ -130,12 +130,13 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 - 失效时优先修语义谓词与 `targetSpec.includes`，不要改回硬编码导出别名。
 - 0.1.17：`usage` 对象不再带 `providers`（改从模型选择对象取）；`worstHostPressure` 消失（可选，运行时回落 `pressure.cpu`）；附件按钮的 `canAttach` 变成 `X&&!editorState.freezesEditor` 复合条件（加括号后再传）；Pace 标签表可能是逗号链里的 `,X={ahead:`，而不是独立的 `var` 声明。
 - 0.1.18：Tooltip 根组件的回调被外提，统一用 `host-queries.cjs` 的 `isTooltipRoot` 识别；额度不可用文案函数改收文案表，由补丁包装后传给运行时。
+- 0.1.18 的模型选择器传入实例列表项，认证信息位于 `entry.snapshot.auth`。用 `isPickerEntryPredicate` 定位官方选择器检查 `enabled` 和 `isAvailable` 的入口，再核对它调用的快照转换函数和支持 `modelsRetained` 的判断函数。仅按 `modelsRetained` 和 `authenticated` 定位会误绑底层快照函数，其他账号处于 `warning` 时会读到未定义的 `entry.auth.status`。当前账号始终保留，其他账号逐项判断。
 
 ## 6. 测试映射
 
 | 测试 | 覆盖 |
 | --- | --- |
-| Suite 11 `verifyUsageRingsUX` | `+` 菜单、权限/模型弹窗、思考深度刻度、双环、上下文/统计卡、速度档位 |
+| Suite 11 `verifyUsageRingsUX` | `+` 菜单、权限/模型弹窗、真实宿主对警告和异常账号的筛选、思考深度刻度、双环、上下文/统计卡、速度档位 |
 | Suite 4 | 构建产物中的 runtime 资产、桥接绑定、宿主替换 |
 | Suite 17 | 跨版本变异下 `usage-rings` 的 auto-adapt 与 ESM 链接 |
 | `tests/e2e-real.cjs` | 真实浏览器中的输入框底栏、模型面板、窄窗布局 |
@@ -160,7 +161,7 @@ T3 客户端经 `Schema.DateTimeUtc` 解码后的时间字段是 `Effect.DateTim
 | B05 | `+` → 预览、PR、环境 | 在有对应面板或连接时搜索并附加；检查无数据时的空状态 | 自动检查类别；带实际对象待验 |
 | B06 | `+` → 技能、插件、历史对话 | 搜索、附加、移除；确认所选对象类型和标题正确 | 历史隔离环境见入口；完整附加待验 |
 | B07 | 输入框左下权限按钮 | 打开与关闭弹窗；选择权限后，按钮和实际会话权限联动 | 打开/关闭 E2E；0.1.16 实机（浅色）看过 4 档权限弹层；不同 Provider 的权限生效待验 |
-| B08 | 模型菜单 | Harness 网格、超过四项展开、按名称搜索、选中模型回填底栏 | 自动；网格溢出和多个真实 Provider 待验 |
+| B08 | 模型菜单 | Harness 网格、超过四项展开、按名称搜索、选中模型回填底栏 | 0.1.18 隔离 E2E 已在两个模拟 Codex 账号间选取同名模型并切回，核对底栏角标。警告、缺失认证和不可用账号由真实宿主函数回归测试覆盖。网格溢出和多个真实 Provider 待验 |
 | B09 | 思考深度控制 | 点击、拖动、方向键和恢复默认；只切换支持的档位 | 0.1.17 隔离 E2E 验证拖到最高档、Home 和右方向键。重置按钮待桌面验证 |
 | B10 | 速度档位 | 模型按能力显示两档或三档；Fast / Ultrafast 图标与底栏联动 | 三档布局 E2E；两档与档位状态自动 |
 | B11 | Persistent 与 Ultracode | 持续档吸合、拖回、恢复原档，Ultracode 独立切换 | 0.1.17 隔离 E2E 经模拟 Codex 的 `model/list` 进入原生档位选择器，验证 Ultra ↔ Persistent 拖动与点击返回 Medium。独立布尔开关经单测验证，真实账号待验 |

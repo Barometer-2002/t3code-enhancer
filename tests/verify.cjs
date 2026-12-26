@@ -1869,6 +1869,21 @@ function verifyUsageRingsUX(asar) {
     "atomRegistry must resolve to the global Effect-Atom Registry (.subscribe + Context value)"
   );
 
+  // Execute the actual picker predicate and its local helpers. A snapshot predicate also
+  // accepts ready entries, but dereferences the wrong auth field for warning entries.
+  const ready = resolveChunkExport(bridgeBindings.isProviderReady, "isProviderReady");
+  const declarations = require("../lib/js-ast.cjs").indexTopLevelDecls(ready.chunkText);
+  const helpers = new Set([ready.exp.local]);
+  const predicateSource = [];
+  for (const name of helpers) {
+    const declaration = declarations.get(name);
+    assert(declaration, `Missing provider predicate dependency ${name}`);
+    const code = declaration.startsWith("function ") ? declaration : `const ${declaration};`;
+    predicateSource.push(code);
+    for (const dependency of findUndeclaredIdentifiers(code, new Set())) helpers.add(dependency);
+  }
+  const isProviderReady = runInNewContext(predicateSource.join("\n") + "\n" + ready.exp.local, {});
+
   const jsx = (type, props) => ({ type, props: props || {} });
   let activeRingsCtx = null;
   let quotaSelection;
@@ -1985,7 +2000,7 @@ function verifyUsageRingsUX(asar) {
     findEffortTrait: (...args) => findEffortTraitImpl(...args),
     findSpeedTrait: (...args) => findSpeedTraitImpl(...args),
     getSelectChoices: (...args) => getSelectChoicesImpl(...args),
-    isProviderReady: () => true,
+    isProviderReady,
     // Stand-ins for the host badge rule: same driver with a sibling shows a badge, text comes from the host.
     shouldShowInstanceBadge: (entry, entries) => entries.some((other) => other !== entry && other.driverKind === entry.driverKind),
     getInstanceBadgeText: (entry) => "HB-" + entry.instanceId,
@@ -2888,7 +2903,19 @@ function verifyUsageRingsUX(asar) {
       return Array.prototype.filter.call(this, predicate);
     };
   }
-  const instanceEntries = providers.map((p) => ({ instanceId: p.instanceId, displayName: p.displayName, driverKind: "codex", enabled: true }));
+  const instanceEntries = providers.map(({ instanceId, displayName }) => ({
+    instanceId, displayName, driverKind: "codex", enabled: true, isAvailable: true, installed: true,
+    status: instanceId === "ag-2" ? "warning" : "ready",
+    models: modelOptionsByInstance.get(instanceId),
+    snapshot: { auth: { status: "authenticated" } },
+  }));
+  const warning = instanceEntries[1];
+  instanceEntries.push(
+    { ...warning, instanceId: "signed-out", displayName: "Signed out", snapshot: { auth: { status: "unauthenticated" } } },
+    { ...warning, instanceId: "incomplete", displayName: "Incomplete", snapshot: {} },
+    { ...warning, instanceId: "offline", displayName: "Offline", isAvailable: false },
+    { ...warning, instanceId: "disabled", displayName: "Disabled", enabled: false },
+  );
   const renderControls = () => {
     stateCursor = 0;
     return sandbox.T3UnifiedModelControls({
@@ -2911,6 +2938,11 @@ function verifyUsageRingsUX(asar) {
   switchBtn.props.onClick();
   tree = renderControls();
   assert.equal(modelListScans, 1, "Opening the model view scans the active catalog once");
+  assert.deepEqual(
+    findNodes(tree, (n) => n.props?.className === "t3e-chip-name").map((n) => n.props.title),
+    ["Codex", "Antigravity2", "Claude VPS"],
+    "A warning account with models and snapshot auth stays selectable. Broken or unavailable siblings stay hidden."
+  );
   const agChip = findNodes(tree, (n) => n.props && n.props.className?.includes("t3e-harness-chip") && JSON.stringify(n).includes("Antigravity2"))[0];
   assert(agChip, "Must render Antigravity2 harness chip");
   // Multi-account marker: chips and the trigger hand the host's badge decision straight to ProviderIcon.

@@ -87,7 +87,7 @@ flowchart TD
 | 2 | `timeline-collapse-summary` | `chat` | `TIMELINE` | `apps/server/dist/client/assets/PierreEntryIcon-*.js` | `T3_TIMELINE_SUMMARY_V5` | — |
 | 3 | `inline-file-diff` | `chat` | `DIFF` | `apps/server/dist/client/assets/ReadOnlyThreadTimeline-*.js` | `T3_INLINE_FILE_DIFF_V17` | `inline-diff-ui.mjs` |
 | 4 | `inline-file-diff-side-reveal` | `chat` | `DIFF` | `apps/server/dist/client/assets/DiffPanel-*.js` | `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V9` | — |
-| 5 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V52` | `usage-rings-ui.mjs` |
+| 5 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V53` | `usage-rings-ui.mjs` |
 | 6 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V10` | — |
 | 7 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_NEW_CHAT_LAYOUT_V17` | — |
 | 8 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V21` | `files-explorer-ui.mjs` |
