@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 
-// Note: Adapted from original macOS PR (0b8cc00) for current multi-pack / no-telemetry / upgrade / repair support.
+// Note: Adapted from original macOS PR (0b8cc00) for current multi-pack / upgrade / repair support.
 // Verified on Apple Silicon (macOS 27, T3 Code 0.1.12); helper logic is also covered by cross-platform unit tests in tests/verify.cjs.
 
 const assert = require("node:assert/strict");
@@ -160,7 +160,7 @@ function prepareProfile(sharedData, options = {}, paths = getMacosPaths()) {
   return prepareProfileAt(getUserdataDir(sharedData, paths), options);
 }
 
-function buildInfoPlistEnv(existingEnv = {}, sharedData = false, paths = getMacosPaths(), options = {}) {
+function buildInfoPlistEnv(existingEnv = {}, sharedData = false, paths = getMacosPaths()) {
   const next = {};
   if (existingEnv && typeof existingEnv === "object" && !Array.isArray(existingEnv)) {
     for (const [k, v] of Object.entries(existingEnv)) {
@@ -175,13 +175,6 @@ function buildInfoPlistEnv(existingEnv = {}, sharedData = false, paths = getMaco
     next.T3CODE_PORT = "3774";
   }
   next.T3CODE_DISABLE_AUTO_UPDATE = "1";
-  if (options.disableTelemetry !== false) {
-    next.T3CODE_TELEMETRY_ENABLED = "false";
-    next.T3CODE_OTEL_SDK_DISABLED = "true";
-  } else {
-    delete next.T3CODE_TELEMETRY_ENABLED;
-    delete next.T3CODE_OTEL_SDK_DISABLED;
-  }
   return next;
 }
 
@@ -329,7 +322,7 @@ function install(input, options = {}, paths = getMacosPaths()) {
     const selectedPatches = selectMacosPatches(plan, sharedData);
     const stateTx = prepareInstallStateTransaction(plan, getUserdataDir(sharedData, paths), paths.profileDirectory);
 
-    const expectedEnv = buildInfoPlistEnv(existing?.currentEnv, sharedData, paths, { disableTelemetry: plan.telemetryDisabled });
+    const expectedEnv = buildInfoPlistEnv(existing?.currentEnv, sharedData, paths);
     const defaultSourceVersion = !input && fs.existsSync(path.join(DEFAULT_SOURCE, INFO_PLIST))
       ? readOptionalPlist(DEFAULT_SOURCE, "CFBundleShortVersionString", "raw", null)
       : null;
@@ -396,7 +389,6 @@ function install(input, options = {}, paths = getMacosPaths()) {
         readOptionalPlist(app, "LSEnvironment", "json", {}),
         sharedData,
         paths,
-        { disableTelemetry: plan.telemetryDisabled }
       ));
       // 修改后官方签名失效，改用本机 ad-hoc 签名；不带官方 entitlements，其中部分需要官方描述文件。
       console.log("本机重新签名…");
@@ -514,8 +506,8 @@ function printUsage() {
   node macos.cjs --version
 
 默认官方 App 路径：${DEFAULT_SOURCE}
-可选预设 (--preset)：full（默认完整版）| chat-lite（轻量对话）| clean（主题+去遥测）| privacy-only（纯去遥测）| theme-only（纯主题）
-可选模块 (--packs) ：theme, privacy, composer, chat, workspace`);
+可选预设 (--preset)：full（默认完整版）| chat-lite（轻量对话）| theme-only（纯主题）
+可选模块 (--packs) ：theme, composer, chat, workspace`);
 }
 
 async function runMacosCli(argv) {

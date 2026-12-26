@@ -341,12 +341,12 @@ function cmdInstall(flags, asarOverride, planOptions = {}) {
   });
 
   if (plan.needsLayer3Warning) {
-    console.log("[提示] --official 仅安装 Layer 1 官方样式层，部分功能补丁的视觉样式可能不完整；纯官方主题建议配合 --preset theme-only 或 --preset clean 使用。");
+    console.log("[提示] --official 仅安装 Layer 1 官方样式层，部分功能补丁的视觉样式可能不完整；纯官方主题建议配合 --preset theme-only 使用。");
   }
 
   console.log(`[方案] ${plan.presetId} | 模块: ${plan.packIds.join(", ")}`);
   const themeTx = plan.includeTheme
-    ? prepareThemeTransaction(undefined, { officialOnly: plan.officialOnly, createSettingsIfMissing: true })
+    ? prepareThemeTransaction(undefined, { officialOnly: plan.officialOnly, createSettingsIfMissing: true, disableTelemetry: !plan.themeOnly })
     : null;
   const planTx = prepareSavedPlanTransaction(undefined, plan, plan.selectedPatches);
 
@@ -381,8 +381,6 @@ function cmdInstall(flags, asarOverride, planOptions = {}) {
     console.log(`[主题] 已安装 chatgpt-app 主题（${plan.officialOnly ? "仅官方稳定层 Layer 1" : "完整分层主题 Layer 1-3"}） -> ${themeRes.targetPath}`);
     if (themeRes.backupPath) console.log(`[主题] 原主题已备份 -> ${themeRes.backupPath}`);
     if (!themeRes.activated) console.log("[警告] 未能在 settings.json 中自动激活主题（配置文件可能损坏），请在设置 -> 外观中手动选择 ChatGPT App。");
-  } else if (plan.presetId === "privacy-only") {
-    console.log("[主题] 纯去遥测模式：保持现有主题不变。");
   }
 
   if (plan.themeOnly) {
@@ -441,12 +439,12 @@ function resolveRepairPlan(flags, asarOverride, planOptions = {}) {
 function cmdRepair(flags, asarOverride, planOptions = {}) {
   const plan = resolveRepairPlan(flags, asarOverride, planOptions);
   if (plan.needsLayer3Warning) {
-    console.log("[提示] --official 仅安装 Layer 1 官方样式层，部分功能补丁的视觉样式可能不完整；纯官方主题建议配合 --preset theme-only 或 --preset clean 使用。");
+    console.log("[提示] --official 仅安装 Layer 1 官方样式层，部分功能补丁的视觉样式可能不完整；纯官方主题建议配合 --preset theme-only 使用。");
   }
   console.log(`[方案] ${plan.presetId} | 模块: ${plan.packIds.join(", ")}`);
   console.log("[修复] 正在清理残留临时文件并检查主题与 ASAR 完整性...");
   const themeTx = plan.includeTheme
-    ? prepareThemeTransaction(undefined, { officialOnly: plan.officialOnly, createSettingsIfMissing: true })
+    ? prepareThemeTransaction(undefined, { officialOnly: plan.officialOnly, createSettingsIfMissing: true, disableTelemetry: !plan.themeOnly })
     : null;
   const planTx = prepareSavedPlanTransaction(undefined, plan, plan.selectedPatches);
   let themeRes = null;
@@ -770,7 +768,7 @@ async function main() {
     if (flags.has("--banner")) {
       console.log("============================================================");
       console.log(`  T3 Code 主题与体验强化通用安装器 (${ENHANCER_TAG})`);
-      console.log("  支持：主题 · 去遥测 · 输入框/额度圈 · 聊天分级 · 小窗/主侧交换");
+      console.log("  支持：主题 · 输入框/额度圈 · 聊天分级 · 小窗/主侧交换");
       console.log("============================================================\n");
     }
     if (flags.has("--interactive") && !preset && !packs && !flags.has("--theme-only")) {

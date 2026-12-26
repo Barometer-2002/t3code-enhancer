@@ -7,18 +7,17 @@
 `t3code-enhancer` 是 T3 Code 桌面客户端的**本地增强层**，通过三种手段生效：
 
 1. **外观主题**（`themes/chatgpt-app.json`）：纯 JSON 主题 + CSS，只改视觉，不改客户端代码，可热切换。
-2. **本地 ASAR 静态重打包**：把补丁注入 T3 Code 的前端 chunk / Electron 主进程，实现去遥测、托盘、输入框、时间线、工作区浮窗等功能。
+2. **本地 ASAR 静态重打包**：把补丁注入 T3 Code 的前端 chunk / Electron 主进程，实现托盘、输入框、时间线、工作区浮窗等功能。
 3. **外置零混淆运行时**（`lib/runtime/*.mjs`）：复杂交互源码独立存放，构建时按内容哈希写入 ASAR，便于审计与跨版本维护。
 
-产品由 **5 个功能模块（PACKS）** 组成，共 **22 个通用补丁**，另有 1 个 macOS 独立模式专用补丁。
+产品由 **4 个功能模块（PACKS）** 组成，共 **17 个通用补丁**，另有 1 个 macOS 独立模式专用补丁。
 
 | Pack | 名称 | 原子补丁 | 外置运行时 |
 | --- | --- | --- | --- |
 | `theme` | ChatGPT 外观主题 | 无（主题 JSON） | — |
-| `privacy` | 隐私与去遥测 | 5 个（服务端核心/Relay/Client/设置 UI/桌面主进程） | — |
 | `composer` | 输出框与额度圈 | `usage-rings`、`usage-by-account` | `usage-rings-ui.mjs`、`usage-by-account-ui.mjs` |
-| `chat` | 聊天分级与 Diff | 6 个（时间线 2、Diff 3、文件栏 1） | `timeline-ui.mjs`、`inline-diff-ui.mjs`、`files-explorer-ui.mjs` |
-| `workspace` | 整体界面与小窗交互 | 9 个（侧栏和对话布局 2、浮窗 6、托盘 1） | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
+| `chat` | 聊天分级与 Diff | 5 个（时间线 2、Diff 2、文件栏 1） | `timeline-ui.mjs`、`inline-diff-ui.mjs`、`files-explorer-ui.mjs` |
+| `workspace` | 整体界面与小窗交互 | 10 个（侧栏和对话布局 2、浮窗 7、托盘 1） | `floating-panels-ui.mjs`、`tab-bar-ui.mjs` |
 
 预设见[安装方案](../README.md#选择安装方案)，联动禁用规则见[命令行选项](../README.md#命令行选项)。各模块行为、锚点和验收记录见[模块索引](../README.md#模块文档)。
 
@@ -44,7 +43,7 @@ flowchart TD
     Engine["补丁构建与校验引擎: lib/engine.cjs"]
     AST["语义定位与 AST 门禁: lib/resolver.cjs + lib/js-ast.cjs + lib/runtime-loader.cjs"]
     ASAR["归档读写层: lib/asar.cjs"]
-    Patches["22 个通用补丁和 1 个 macOS 独立模式补丁"]
+    Patches["17 个通用补丁和 1 个 macOS 独立模式补丁"]
     Runtime["7 个外置零混淆 ESM 运行时: lib/runtime/*.mjs"]
 
     Entry --> CLI
@@ -70,43 +69,38 @@ flowchart TD
 | `lib/js-ast.cjs` | 零依赖 ES2022 词法/结构分析器：`tokenize`、`parseImports`/`parseExports`、`findUniqueFunction`/`findEnclosingFunction`、`findStatementEndWithTokens`/`findMatchingChar`、`allocateMemoSlots`、`findUndeclaredIdentifiers` |
 | `lib/runtime-loader.cjs` | 外置运行时加载器：`mountRuntime`（真实 ASAR 写哈希资产 + 顶部 `import`；单测自动内联）、`loadRuntimeExports`（Node VM 直接复用纯函数） |
 | `lib/asar.cjs` | ASAR 二进制解包/重打包与完整性维护：`readAsar`、`readVerifiedEntry`、`writePatchedAsar`（重算偏移与 4MB 分块 SHA-256）、`validateScriptSyntax`（`node --check`）、`writeVerifiedAsarCopy` |
-| `lib/packs.cjs` | 5 大模块（`PACKS`）、5 档预设（`PRESETS`）、联动禁用组（`PATCH_GROUPS`）、安装方案解析（`resolveInstallPlan`）与交互菜单 |
+| `lib/packs.cjs` | 4 大模块（`PACKS`）、3 档预设（`PRESETS`）、联动禁用组（`PATCH_GROUPS`）、安装方案解析（`resolveInstallPlan`）与交互菜单 |
 | `lib/install-state.cjs` | 目录级维护锁（`withInstallDirectoryLock`）、原子目录替换与回滚（`replaceStagedInstall`、`recoverPreviousInstall`） |
 | `lib/theme-manager.cjs` | 主题 3 层裁剪（`extractOfficialTheme`）、SHA-256 托管所有权识别（`KNOWN_HISTORICAL_THEME_HASHES` + `.t3code-enhancer-theme-state`）、双阶段主题事务（`prepareThemeTransaction`） |
-| `lib/version.cjs` | SemVer 2.0.0 单一真相源（读取 `package.json`），严格隔离工具版本与 `T3_BASELINE_VERSION`（`0.1.17`，当前基线） |
+| `lib/version.cjs` | SemVer 2.0.0 单一真相源（读取 `package.json`），严格隔离工具版本与 `T3_BASELINE_VERSION`（`0.1.18`，当前基线） |
 | `lib/patchsets/` | 按 T3 Code 版本冻结的补丁集：`<版本>/` 下是该版本发布时的补丁、配套 ESM 运行时与锚点解析层（由 `scripts/freeze-patchset.cjs` 原样取自发布提交，`MANIFEST.json` 记录哈希，`preflight` 校验）。`index.cjs` 提供版本精确匹配与选择映射；引擎读到归档版本命中某个冻结集就换用它（补丁、运行时目录、哈希都随之切换），未命中则用 `lib/patches` 并沿用跨版本自动适配 |
 
 ---
 
-## 2. 22+1 原子补丁 × 目标文件 × 外置运行时全景映射表
+## 2. 17+1 原子补丁 × 目标文件 × 外置运行时全景映射表
 
 按 `ALL_PATCHES` 注册及同文件叠加执行顺序排列：
 
 | # | Patch ID | 所属 Pack | 联动组 | 目标宿主文件（`preferredRegex` / 路径） | 当前 Marker | 外置运行时（`lib/runtime/*.mjs`） |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `no-telemetry` | `privacy` | `PRIVACY` | `apps/server/dist/runtimeLayer-*.mjs` | `T3_NO_TELEMETRY_V2` | — |
-| 2 | `no-telemetry-relay` | `privacy` | `PRIVACY` | `apps/server/dist/WorkflowStore-*.mjs` | `T3_NO_TELEMETRY_RELAY_V2` | — |
-| 3 | `no-telemetry-client` | `privacy` | `PRIVACY` | `apps/server/dist/client/assets/utils-*.js` | `T3_NO_TELEMETRY_CLIENT_V1` | — |
-| 4 | `no-telemetry-ui` | `privacy` | `PRIVACY` | `apps/server/dist/client/assets/SettingsPanels-*.js` | `T3_NO_TELEMETRY_UI_V3` | — |
-| 5 | `no-telemetry-desktop` | `privacy` | `PRIVACY` | `apps/desktop/dist-electron/main.cjs` | `T3_NO_TELEMETRY_DESKTOP_V2` | — |
-| 6 | `timeline-collapse` | `chat` | `TIMELINE` | `apps/server/dist/client/assets/ReadOnlyThreadTimeline-*.js` | `T3_TIMELINE_CASCADE_V13` | `timeline-ui.mjs`（折叠与整轮改动卡） |
-| 7 | `timeline-collapse-summary` | `chat` | `TIMELINE` | `apps/server/dist/client/assets/session-logic-*.js` | `T3_TIMELINE_SUMMARY_V5` | — |
-| 8 | `inline-file-diff` | `chat` | `DIFF` | `apps/server/dist/client/assets/ReadOnlyThreadTimeline-*.js` | `T3_INLINE_FILE_DIFF_V16` | `inline-diff-ui.mjs` |
-| 9 | `inline-file-diff-side-reveal` | `chat` | `DIFF` | `apps/server/dist/client/assets/DiffPanel-*.js` | `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V8` | — |
-| 10 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V51` | `usage-rings-ui.mjs` |
-| 11 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V9` | — |
-| 12 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_NEW_CHAT_LAYOUT_V16` | — |
-| 13 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V20` | `files-explorer-ui.mjs` |
-| 14 | `workspace-floating-panels` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ChatView-*.js` | `T3_WORKSPACE_FLOATING_PANELS_V37` | `floating-panels-ui.mjs` |
-| 15 | `workspace-floating-tab-bar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/RightPanelTabs-*.js` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `tab-bar-ui.mjs` |
-| 16 | `workspace-floating-preview-toolbar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PreviewPanel-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | — |
-| 17 | `workspace-floating-preview-responsive` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/main-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V3` | — |
-| 18 | `workspace-floating-mini-player` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ThreadPreviewMiniPlayer-*.js` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | — |
-| 19 | `workspace-floating-preview-surface` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerBrowserSurface-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V2` | `floating-panels-ui.mjs` |
-| 20 | `workspace-floating-preview-store` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerUpdateAction-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V1` | — |
-| 21 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V4` | — |
-| 22 | `usage-by-account` | `composer` | — | `apps/server/dist/client/assets/usagePagePreferences-*.js` | `T3_USAGE_BY_ACCOUNT_V2` | `usage-by-account-ui.mjs` |
-| 23 | `macos-user-data` | macOS 独立模式 | — | `apps/desktop/dist-electron/main.cjs` | `"t3code-enhancer-profile/electron"` | — |
+| 1 | `timeline-collapse` | `chat` | `TIMELINE` | `apps/server/dist/client/assets/ReadOnlyThreadTimeline-*.js` | `T3_TIMELINE_CASCADE_V14` | `timeline-ui.mjs`（折叠与整轮改动卡） |
+| 2 | `timeline-collapse-summary` | `chat` | `TIMELINE` | `apps/server/dist/client/assets/PierreEntryIcon-*.js` | `T3_TIMELINE_SUMMARY_V5` | — |
+| 3 | `inline-file-diff` | `chat` | `DIFF` | `apps/server/dist/client/assets/ReadOnlyThreadTimeline-*.js` | `T3_INLINE_FILE_DIFF_V17` | `inline-diff-ui.mjs` |
+| 4 | `inline-file-diff-side-reveal` | `chat` | `DIFF` | `apps/server/dist/client/assets/DiffPanel-*.js` | `T3_INLINE_FILE_DIFF_SIDE_REVEAL_V9` | — |
+| 5 | `usage-rings` | `composer` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_USAGE_RINGS_V52` | `usage-rings-ui.mjs` |
+| 6 | `sidebar-new-chat` | `workspace` | — | `apps/server/dist/client/assets/main-*.js` | `T3_SIDEBAR_NEW_CHAT_V10` | — |
+| 7 | `new-chat-layout` | `workspace` | — | `apps/server/dist/client/assets/ChatView-*.js` | `T3_NEW_CHAT_LAYOUT_V17` | — |
+| 8 | `files-changes-explorer` | `chat` | — | `apps/server/dist/client/assets/FilePreviewPanel-*.js` | `T3_FILES_CHANGES_EXPLORER_V21` | `files-explorer-ui.mjs` |
+| 9 | `workspace-floating-panels` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ChatView-*.js` | `T3_WORKSPACE_FLOATING_PANELS_V38` | `floating-panels-ui.mjs` |
+| 10 | `workspace-floating-tab-bar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/RightPanelTabs-*.js` | `T3_WORKSPACE_FLOATING_TAB_BAR_V20` | `tab-bar-ui.mjs` |
+| 11 | `workspace-floating-preview-toolbar` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PreviewPanel-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_TOOLBAR_V2` | — |
+| 12 | `workspace-floating-preview-responsive` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/main-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_RESPONSIVE_V3` | — |
+| 13 | `workspace-floating-mini-player` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ThreadPreviewMiniPlayer-*.js` | `T3_WORKSPACE_FLOATING_MINI_PLAYER_V1` | — |
+| 14 | `workspace-floating-preview-surface` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/ServerBrowserSurface-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_SURFACE_V3` | `floating-panels-ui.mjs` |
+| 15 | `workspace-floating-preview-store` | `workspace` | `FLOATING` | `apps/server/dist/client/assets/PierreEntryIcon-*.js` | `T3_WORKSPACE_FLOATING_PREVIEW_STORE_V2` | — |
+| 16 | `desktop-tray` | `workspace` | — | `apps/desktop/dist-electron/main.cjs` | `T3_DESKTOP_TRAY_V5` | — |
+| 17 | `usage-by-account` | `composer` | — | `apps/server/dist/client/assets/usagePagePreferences-*.js` | `T3_USAGE_BY_ACCOUNT_V3` | `usage-by-account-ui.mjs` |
+| 18 | `macos-user-data` | macOS 独立模式 | — | `apps/desktop/dist-electron/main.cjs` | `"t3code-enhancer-profile/electron"` | — |
 
 ### 同文件多补丁叠加顺序（极其关键）
 
@@ -115,7 +109,7 @@ flowchart TD
 1. **`ReadOnlyThreadTimeline-*.js`**：`timeline-collapse` → `inline-file-diff`
 2. **`ChatView-*.js`**：`usage-rings` → `new-chat-layout`（按 `ctx.isEnabled("usage-rings")` 决定是否保留右侧权限入口）→ `workspace-floating-panels`
 3. **`main-*.js`**：`sidebar-new-chat` → `workspace-floating-preview-responsive`
-4. **`apps/desktop/dist-electron/main.cjs`**：`no-telemetry-desktop` → `desktop-tray` → `macos-user-data`（仅 macOS 独立配置）
+4. **`apps/desktop/dist-electron/main.cjs`**：`desktop-tray` → `macos-user-data`（仅 macOS 独立配置）
 
 ---
 
@@ -214,16 +208,12 @@ T3 Code 前端由 Rolldown + React Compiler 构建，升级后必然发生：**c
 - **统一运行时契约**：7 个外置模块均为纯 ESM、零 `import`，导出 `createXxxRuntime(host)` 工厂函数及可单测纯函数。`mountRuntime()` 将其独立写入 ASAR 资产目录并按内容 SHA-256 命名，既免除对宿主大 chunk 的臃肿污染，又让 `verifyRuntimeAssets()` 与 `inspectArchive()` 可逐字节校验运行时完整性。
 - **实时速度的隔离订阅**（重要范例）：宿主主视图订阅的投影剥掉了流式文本，本工具在独立的子 Provider 里另订完整投影，只更新隔离的 Context，对话树不重渲染。订阅方式、统计口径和时间字段解析见[输入框模块](modules/usage-rings.md#33-实时速度隔离订阅)。
 
-### 4.3 全链路 5 项去遥测盾（`lib/patches/no-telemetry.cjs`）
-
-服务端核心、Relay、前端 Client、设置界面和 Electron 主进程各一个补丁。目标文件、处理方式、拦截域名和边界见[隐私模块的五层防护](modules/privacy.md#2-五层防护)。
-
-### 4.4 三端平台适配差异矩阵
+### 4.3 三端平台适配差异矩阵
 
 | 维度 | Windows（`cli.cjs`） | Linux AppImage（`linux.cjs`） | Linux `.deb`/解包（`cli.cjs`） | macOS（`macos.cjs`，Apple Silicon 实测） |
 | --- | --- | --- | --- | --- |
 | 归档形态 | `server.asar` + `app.asar` 双档分离 | 单档合并 `app.asar`（解压 `squashfs-root`） | 单档合并 `app.asar` | 单档合并 `app.asar`（独立副本 `.app`） |
-| 补丁数 | 20（server）+ 2（desktop） | 22 | 22 | 22（通用）+ 1（独立模式专用的 `macos-user-data`） |
+| 补丁数 | 16（server）+ 1（desktop） | 17 | 17 | 17（通用）+ 1（独立模式专用的 macos-user-data） |
 | 运行态检测 | PowerShell / WMI 进程检查 + 文件锁 | `/proc` 可执行文件/路径检测（`isLinuxAppRunning`） | 同左 | `lsof -w -t` 按可执行文件 inode 检测 |
 | 隔离与启动 | 原地替换 + `.before-t3code-enhancer` 备份 | `~/.local/share/t3code-enhancer/` + `launch.sh`（端口 3774） | 原地替换 + 备份 | `~/Applications/T3 Code Enhancer.app` + `Info.plist` + ad-hoc `codesign` |
 | 特殊约束 | 关闭托盘后才可写入 | 首装校验官方 AppImage SHA-256 | 支持 `--asar` | 禁止 `--asar` 原地改 `.app`，必须经 `--app` 重建并更新 `ElectronAsarIntegrity` |

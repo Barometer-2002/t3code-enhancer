@@ -1,0 +1,31 @@
+{
+  "version": "0.1.17",
+  "sourceRef": "v0.2.8",
+  "sourceCommit": "ac92a593a1aaab2781639b86537db71a8f67aea9",
+  "files": {
+    "asar.cjs": "5eb3266ed4acfb92bd34f793f6c2a4bfb07efdc124b3c17209d5205d01bf01a3",
+    "host-queries.cjs": "9526b5742c6951a8b81ef48038c23a5e14364904bca26ed756530b7b7877eb77",
+    "index.cjs": "c326c1fb751567c33dc1e50325623a4953475a874da8e42b2e2784de8f677637",
+    "js-ast.cjs": "752dd7eec8159d01dfa91f516db5d770151e91639c23b271aaeff32c44254c72",
+    "packs.cjs": "c012102161b75a78386ad21211a52850ecfa59e7375a28b95a5439fffab3a25c",
+    "patches/desktop-tray.cjs": "558a69495db31b8ec8590215734393561bd81de80365279606e3c28b9a75eb64",
+    "patches/files-changes-explorer.cjs": "0d000dd07292009bdc61d6f85a9cf8835f719acd6d76b81a628b2e2a2e43c797",
+    "patches/inline-file-diff.cjs": "50e6e25c0d5775a4efc84ffeba0efc1bbf1f9867f4711eea4769b20711f53959",
+    "patches/new-chat-layout.cjs": "87661effb718efd06f4bb0ac0940962740ce3b919fc987310bf58f0ba5094a69",
+    "patches/no-telemetry.cjs": "507f15ab21e4012ee8c2bbc6f5dd08f8aedf0167eab32ec1e5e36ca876e430e8",
+    "patches/sidebar-new-chat.cjs": "186307273a400ff41f406462fccffd257b91123e1005532818771fe0603d6c8c",
+    "patches/timeline-collapse.cjs": "d03c3fb800384e625a43eb587301bc2a6f92dac1be563cc7b8d598c5b0b21da2",
+    "patches/usage-by-account.cjs": "4b9ee3542feea66396e093aef302658847e2a9f021eb5d773ced105919e0075b",
+    "patches/usage-rings.cjs": "83804b4843bd0bc8e7867b3f4cea37176f3de7cc1f57e7b347fae48457ae6ff0",
+    "patches/workspace-floating-panels.cjs": "b61130465a0ba5d943cc55e811a5c4818984cedcce5b0cd828b273c73b9ef7df",
+    "resolver.cjs": "fa8576927ad387864cf749a626d8a3fc919bda103485ef7ff20382658b739ae1",
+    "runtime-loader.cjs": "c312f9bddffd97ae0bf6c3dbb59c7efafa0b362253d0bda3af07345b9a9f090a",
+    "runtime/files-explorer-ui.mjs": "fb8d2ed6a41b52a22c8603cd25a17d02096f62b5514f7eb7d876aa73e59ffb8e",
+    "runtime/floating-panels-ui.mjs": "fc4906bc03944947c8f9f9a938ebfd4d172358d855b6f302b7fdad4bae2c1f12",
+    "runtime/inline-diff-ui.mjs": "d598a0750db3447a41e00245e36c95d201f957c8911a53f2009c24694d38eea7",
+    "runtime/tab-bar-ui.mjs": "f0cdc8013b34c51070b25e16806fb8de9b9f11fef8ad77d76c3d291d0725d0e4",
+    "runtime/timeline-ui.mjs": "bdced723e840ba6c139b0497cb078bb06e4969b81e96b1ee927a8c6e2342b21e",
+    "runtime/usage-by-account-ui.mjs": "19db87ee1cdf36b2ce757f2b5a05e1ad4609e5421c8d8ed93cfcb55af4bd377a",
+    "runtime/usage-rings-ui.mjs": "e9d34b5569dc343d5b5135246c81926b04ecbf2bf97c0bf7e2c93190a659ad66"
+  }
+}

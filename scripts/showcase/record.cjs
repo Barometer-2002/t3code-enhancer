@@ -24,7 +24,6 @@ const GIFS = {
   chat: { layout: "side", pane: { w: 668, h: 800 }, width: 600 },
   files: { layout: "side", pane: { w: 548, h: 600 }, width: 560 },
   workspace: { layout: "stack", pane: { w: 1280, h: 800 }, width: 960 },
-  privacy: { layout: "wipe", pane: { w: 880, h: 180 }, width: 880 },
 };
 
 const PROMPT = "把结账页的合计金额改成千分位、两位小数显示。";
@@ -429,19 +428,6 @@ async function tour(s) {
   await s.theme("dark");
   await s.beat("theme", "chat-dark", "对话与工作区 · 深色", () => s.shot(100));
   await s.theme("light");
-
-  // ── 隐私说明 ──
-  await s.quiet(async () => { await s.press(await s.locate(byLabel("设置"))); });
-  // “关于”在设置侧栏的可视区域之外，直接触发点击。
-  await s.evaluate(`Array.from(document.querySelectorAll("a, button")).find(e => e.textContent.trim() === "关于").click()`);
-  await until("about page", () => s.evaluate(`document.body.innerText.includes("我们如何处理你的数据")`));
-  await delay(800);
-  const row = await s.evaluate(`(() => {
-    const el = Array.from(document.querySelectorAll("p, span, div")).filter(e => e.textContent.startsWith("我们如何处理你的数据") && e.textContent.length < 120).pop();
-    const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height };
-  })()`);
-  await s.park({ x: row.x + 600, y: row.y + 60 });
-  await s.beat("privacy", "about", "设置 → 关于：数据说明", { x: row.x - 24, y: row.y - 82 }, () => s.shot(2600));
 }
 
 // 在空白页里用 canvas 合成，字体和缩放都交给 Chrome。

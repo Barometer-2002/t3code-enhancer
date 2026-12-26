@@ -6,7 +6,7 @@
 
 重写 T3 Code 侧栏头部：把搜索框与新聊天入口整合成一套 32px 行节奏的头部，同时保留宿主原有的项目操作、搜索状态、快捷键与结果列表逻辑。
 
-- 补丁：`lib/patches/sidebar-new-chat.cjs`（Marker `T3_SIDEBAR_NEW_CHAT_V9`）
+- 补丁：`lib/patches/sidebar-new-chat.cjs`（Marker `T3_SIDEBAR_NEW_CHAT_V10`）
 - 目标：`main-*.js`（`APP_SHELL` 语义指纹）
 - 归属 Pack：`workspace`
 

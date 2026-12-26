@@ -64,17 +64,13 @@ function getLinuxPaths(env = process.env, homedir = os.homedir()) {
   };
 }
 
-function buildLauncher(sharedData, options = {}) {
-  const disableTelemetry = options.disableTelemetry !== false;
-  const telemetryLine = disableTelemetry
-    ? "export T3CODE_TELEMETRY_ENABLED=false T3CODE_OTEL_SDK_DISABLED=true\n"
-    : "";
+function buildLauncher(sharedData) {
   if (sharedData) {
     return `#!/bin/sh
 set -eu
 base="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 export T3CODE_DISABLE_AUTO_UPDATE=1
-${telemetryLine}exec "$base/squashfs-root/AppRun" "$@"
+exec "$base/squashfs-root/AppRun" "$@"
 `;
   }
   return `#!/bin/sh
@@ -84,7 +80,7 @@ profile="$base/../t3code-enhancer-profile"
 export T3CODE_HOME="$profile/t3-home"
 export XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" XDG_CACHE_HOME="$profile/cache"
 export T3CODE_PORT="\${T3CODE_PORT:-3774}" T3CODE_DISABLE_AUTO_UPDATE=1
-${telemetryLine}exec "$base/squashfs-root/AppRun" "$@"
+exec "$base/squashfs-root/AppRun" "$@"
 `;
 }
 
@@ -207,8 +203,8 @@ function withInstallLock(operation, paths = getLinuxPaths()) {
   });
 }
 
-function writeLauncherFiles(targetDir, sharedData, options = {}) {
-  fs.writeFileSync(path.join(targetDir, "launch.sh"), buildLauncher(sharedData, options), { mode: 0o700 });
+function writeLauncherFiles(targetDir, sharedData) {
+  fs.writeFileSync(path.join(targetDir, "launch.sh"), buildLauncher(sharedData), { mode: 0o700 });
   fs.writeFileSync(path.join(targetDir, MANAGED_FILE), T3_VERSION + "\n");
   const sharedMarker = path.join(targetDir, SHARED_DATA_FILE);
   if (sharedData) {
@@ -277,7 +273,7 @@ function install(input, options = {}, paths = getLinuxPaths()) {
     if (
       existing && !options.repair && !input &&
       matchesSelectedPatches(existing.modules, archiveSelected) &&
-      buildLauncher(sharedData, { disableTelemetry: plan.telemetryDisabled }) ===
+      buildLauncher(sharedData) ===
         (fs.existsSync(path.join(paths.installDirectory, "launch.sh"))
           ? fs.readFileSync(path.join(paths.installDirectory, "launch.sh"), "utf8")
           : "")
@@ -352,7 +348,7 @@ function install(input, options = {}, paths = getLinuxPaths()) {
         fs.renameSync(stagingAsar, asarPath);
         asarReplaced = true;
         stateTx.commit();
-        writeLauncherFiles(paths.installDirectory, sharedData, { disableTelemetry: plan.telemetryDisabled });
+        writeLauncherFiles(paths.installDirectory, sharedData);
       } catch (err) {
         if (asarReplaced) {
           const rollbackErrors = [];
@@ -421,7 +417,7 @@ function install(input, options = {}, paths = getLinuxPaths()) {
         fs.chmodSync(patched, fs.statSync(target).mode & 0o777);
         fs.renameSync(patched, target);
       }
-      writeLauncherFiles(staging, sharedData, { disableTelemetry: plan.telemetryDisabled });
+      writeLauncherFiles(staging, sharedData);
       const replacing = Boolean(existing || existingCorrupt);
       if (replacing) {
         assert(!isRunning(paths.installDirectory), "请先退出 Linux 增强版，再运行升级或修复命令");
@@ -526,8 +522,8 @@ function printUsage() {
   node linux.cjs uninstall [--theme-only] [--keep-theme] [--purge-profile]
   node linux.cjs --version
 
-可选预设 (--preset)：full（默认完整版）| chat-lite（轻量对话）| clean（主题+去遥测）| privacy-only（纯去遥测）| theme-only（纯主题）
-可选模块 (--packs) ：theme, privacy, composer, chat, workspace`);
+可选预设 (--preset)：full（默认完整版）| chat-lite（轻量对话）| theme-only（纯主题）
+可选模块 (--packs) ：theme, composer, chat, workspace`);
 }
 
 async function runLinuxCli(argv) {

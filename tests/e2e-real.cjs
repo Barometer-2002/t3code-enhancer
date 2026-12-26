@@ -46,7 +46,7 @@ function connect(browser, errors) {
       buffer = buffer.subarray(end + 1);
       pending.get(message.id)?.(message);
       if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description?.slice(0, 300) || message.params.exceptionDetails.text);
-      if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args[0]?.value || "console.error");
+      if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args.map(arg => arg.value ?? arg.description ?? "").join(" ").slice(0, 900) || "console.error");
     }
   });
   return (method, params = {}, sessionId) => new Promise((resolve, reject) => {
